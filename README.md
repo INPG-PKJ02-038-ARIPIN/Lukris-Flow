@@ -1,8 +1,16 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 6.8](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-6.8.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 6.9](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v6.9/releases/Lukris-Flow-6.9.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 6.9
+
+Pilihan **Asli** mempertahankan ukuran klip kecil saat ekspor, termasuk 360 × 640. Batas sisi terpanjang 1920 piksel dan pembulatan ke ukuran genap tetap berlaku. Ekspor MediaCodec memperbaiki kompensasi jeda encoder AAC Android dan menjaga bagian akhir audio.
+
+Pada emulator Android 12 x86_64 yang diuji, WebView 128 dan 113 masih crash saat membuka editor. Pengujian memakai editor lengkap di Chromium eksternal dengan pelacakan C++ dan ekspor MediaCodec di APK, tanpa mode pemulihan. Pengujian ini belum membuktikan bahwa editor bisa berjalan sepenuhnya di WebView emulator.
+
+Untuk memeriksa waktu frame dan sinkronisasi musik yang dimulai dari awal klip, jalankan `python tests/android/check_music.py sumber.mp4 ekspor.mp4 musik.wav` dengan FFmpeg, ffprobe, NumPy dan SciPy di komputer penguji.
 
 ## Android 6.8
 

@@ -24,9 +24,13 @@ final class TimelineAudio {
   check(samples==1600L*n);
   // Some codecs only output the last partial AAC block with extra look-ahead.
   // The counter in pullAudio prevents any padding packets entering the MP4.
-  putPCM(new byte[4096]);
+  // Flush delayed encoders before EOS. Only real timeline packets pass pullAudio.
+  long required=(n*1600L+1023)/1024;
+  byte[] silence=new byte[4096];
+  for(int i=0;i<6 && blocks<required;i++)putPCM(silence);
   putPCM(null);
-  check(blocks==(n*1600L+1023)/1024);
+  android.util.Log.i("FlowExport","AAC blocks="+blocks+" expected="+required);
+  check(blocks==required);
   ai.set(0,0,(n*1000000L+15)/30,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
   mux.writeSampleData(audioTrack,ByteBuffer.allocateDirect(1),ai);
  }
@@ -54,6 +58,13 @@ final class TimelineAudio {
    if(k==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
     MediaFormat actual=aac.getOutputFormat();
     int delay=actual.getInteger(MediaFormat.KEY_ENCODER_DELAY,1024);
+    // The Android reference AAC-LC encoder has two 1024-sample priming
+    // packets on API 31. Its output format may omit KEY_ENCODER_DELAY.
+    // Limit the measured fallback to this implementation and format.
+    if(!actual.containsKey(MediaFormat.KEY_ENCODER_DELAY)
+       && "c2.android.aac.encoder".equals(aac.getName()))delay=2048;
+    android.util.Log.i("FlowExport","AAC "+aac.getName()+" delay="+delay+
+      " reported="+actual.containsKey(MediaFormat.KEY_ENCODER_DELAY));
     if(delay>0&&delay%1024==0)discard=delay/1024;
     continue;
    }
@@ -65,6 +76,7 @@ final class TimelineAudio {
      else if(blocks*1024L<n*1600L){
       ByteBuffer b=aac.getOutputBuffer(k);b.position(ai.offset);b.limit(ai.offset+ai.size);
       ai.presentationTimeUs=blocks*1024000000L/48000;blocks++;
+      ai.flags &= ~MediaCodec.BUFFER_FLAG_END_OF_STREAM;
       mux.writeSampleData(audioTrack,b,ai);
      }
     }

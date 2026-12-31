@@ -27,6 +27,7 @@ public final class Export {
   int i=0;while(i<count&&file("f"+i).length()>4)i++;return i;
  }
  @JavascriptInterface public boolean begin(int width,int height,int count,int music,int bitrate){
+  android.util.Log.i("FlowExport","MediaCodec "+width+"x"+height+" frames="+count+" audio="+music);
   rate=Math.max(500000,Math.min(12000000,bitrate));cancel();w=width;h=height;n=count;sound=music;next=progress(n);joined=0;chunk=0;cursor=0;
   String config=android.os.Build.FINGERPRINT+"|"+w+"|"+h+"|"+n+"|"+sound+"|"+rate;
   if(!config.equals(v.get("format"))){
@@ -119,8 +120,8 @@ public final class Export {
    if(music!=null){music.finish();music.close();music=null;}bytes=null;
    output.stop();output.release();output=null;fd.close();fd=null;
    ContentValues cv=new ContentValues();cv.put("is_pending",0);if(encoder.resolver.update(uri,cv,null,null)<1)throw new IOException();
-   uri=null;return true;
-  }catch(Exception e){cancel();return false;}
+   android.util.Log.i("FlowExport","MP4 saved frames="+joined+" audio="+sound);uri=null;return true;
+  }catch(Exception e){android.util.Log.e("FlowExport","Finish failed",e);cancel();return false;}
  }
  @JavascriptInterface public void cancel(){
   encoder.cancel();

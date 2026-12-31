@@ -4175,7 +4175,7 @@ function ukuranMau() {
   if (r === '9:16') return [720, 1280]; if (r === '16:9') return [1280, 720]; if (r === '1:1') return [960, 960];
   const el = S.klip[0] && M[S.klip[0].m].el, w = el && (el.videoWidth || el.naturalWidth || el.width), t = el && (el.videoHeight || el.naturalHeight || el.height);
   if (!w || !t) return [LW, LH];
-  const s = 1280 / Math.max(w, t); return [Math.max(2, Math.round(w * s / 2) * 2), Math.max(2, Math.round(t * s / 2) * 2)];
+  const s = Math.min(1, 1920 / Math.max(w, t)); return [Math.max(2, Math.round(w * s / 2) * 2), Math.max(2, Math.round(t * s / 2) * 2)];
 }
 function sesuaikanUkuran() {
   const [w, t] = ukuranMau(); if (w === LW && t === LH) return;
@@ -4522,7 +4522,7 @@ async function track(){
           if(packet==='error')break;
           if(packet==='done'){nativeOK=times.length>0;break}
           if(!packet){
-            if(performance.now()-last>20000)break;
+            if(performance.now()-last>90000)break;
             await new Promise(r=>setTimeout(r,7));continue
           }
           last=performance.now();
@@ -4996,7 +4996,7 @@ async function openReader(o){
 }
 async function renderFixed(out,stop,progress){
  const history=document.createElement('canvas'),readers=new Map(),canvas=document.createElement('canvas');canvas.width=LW;canvas.height=LH;
- const dest=canvas.getContext('2d',{alpha:false}),count=Math.max(1,Math.round(total()*30));
+ const dest=canvas.getContext('2d',{alpha:false,willReadFrequently:!!window.LukrisCodec}),count=Math.max(1,Math.round(total()*30));
  const frameOf=async(o,t)=>{
   if(!readers.has(o))readers.set(o,await openReader(o));
   let reader=readers.get(o);
@@ -5085,7 +5085,7 @@ async function audioMix(){
   catch(e){if(id||o.el.webkitAudioDecodedByteCount)throw Error('Audio klip '+(i+1)+' gagal dibaca')}
  }
  for(const l of S.L)if(l.jenis==='audio'){
-  const el=unggahan[l.isi];if(el)tracks.push({start:l.mulai,dur:l.lama,pcm:await load(el.src,null,l.isi)})
+  const el=unggahan[l.isi];if(el)tracks.push({start:l.mulai,dur:l.lama,pcm:await load(el.src,rawAudio.get(l.isi),l.isi)})
  }
  if(!tracks.length)return null;
  return index=>{
