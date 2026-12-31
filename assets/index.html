@@ -4505,7 +4505,15 @@ function rod(r){const t=Math.hypot(r[0],r[1],r[2]);if(t<1e-9)return[1,0,0,0,1,0,
 const toCam=(M,C,X)=>{const a=X[0]-C[0],b=X[1]-C[1],c=X[2]-C[2];return[M[0]*a+M[1]*b+M[2]*c,M[3]*a+M[4]*b+M[5]*c,M[6]*a+M[7]*b+M[8]*c]};
 function project(p,X,scale){const P=toCam(p.M,p.C,X);return[(F*P[0]/P[2]+aW/2)*scale,(F*P[1]/P[2]+aH/2)*scale,P[2]]}
 function ray(p,x,y){const c=[(x-aW/2)/F,(y-aH/2)/F,1],M=p.M;return[M[0]*c[0]+M[3]*c[1]+M[6]*c[2],M[1]*c[0]+M[4]*c[1]+M[7]*c[2],M[2]*c[0]+M[5]*c[1]+M[8]*c[2]]}
-function toGround(p,x,y){const d=ray(p,x,y);if(d[1]<=1e-4)return null;const s=(CAMH-p.C[1])/d[1];if(s<=0||s>16)return null;return[p.C[0]+d[0]*s,CAMH,p.C[2]+d[2]*s]}
+function toGround(p,x,sy){const d=ray(p,x,sy);if(d[1]<=1e-4)return null;let s=(CAMH-p.C[1])/d[1];if(s<=0||s>16)return null;
+ const road=maps73.get(trackData)?.road;
+ let y=CAMH;
+ if(road)for(let k=0;k<4;k++){
+  const h=road.sample(p.C[0]+d[0]*s,p.C[2]+d[2]*s);if(h==null)break;
+  const next=(h-p.C[1])/d[1];if(!(next>0&&next<=16))break;
+  y=h;s=next
+ }
+ return[p.C[0]+d[0]*s,y,p.C[2]+d[2]*s]}
 function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[m][i]))m=j;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
     for(let j=i+1;j<n;j++){const k=A[j][i]/A[i][i];for(let c=i;c<n;c++)A[j][c]-=k*A[i][c];b[j]-=k*b[i]}}
   const x=Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
@@ -4630,12 +4638,200 @@ function bundle74(cloud,correction){
   }
   for(const [t,[x,y,w]] of gains)if(w>4&&t>0)correction.set(t,[x/(w+12),y/(w+12)])
  }
- for(const q of cloud)delete q.obs
+ for(const q of cloud){
+  const u=q.pixels=new Float32Array(q.obs.length*3);
+  let k=0;for(const o of q.obs){u[k++]=o.t;u[k++]=o.x;u[k++]=o.y}
+  delete q.obs
+ }
+}
+// Triangulate road observations independently of the flat landmarks used
+// by the fast camera solver. Store only supported half-unit grid vertices.
+// Alternating robust bundle adjustment. Work on copies in a worker. Fix
+// camera zero and regularize camera translations to retain the road scale.
+function refine75({xs,times,points,F,w,h}){
+ const base=F,prior=xs.map(a=>a.slice()),byTime=new Map(times.map((t,i)=>[t,i]));
+ const views=xs.map((_,i)=>({i,rows:[]}));
+ const camera=v=>({M:rod(v),C:v.slice(3)});
+ const pix=(p,X)=>{const q=toCam(p.M,p.C,X);return q[2]>.2?[F*q[0]/q[2],F*q[1]/q[2]]:null};
+ const loss=r=>4*Math.log1p(r/4);
+ const cost=(rows,fn)=>rows.reduce((s,m)=>{
+  const q=fn(m);return s+(q?loss((q[0]-m.x)**2+(q[1]-m.y)**2):100)
+ },0);
+ function fit(v,rows,fn,reg,origin){
+  const n=v.length,A=reg.map((r,i)=>reg.map((_,j)=>i===j?r:0)),b=reg.map((r,i)=>r*(origin[i]-v[i]));
+  const trials=v.map((_,i)=>{const u=v.slice();u[i]+=.00001;return u});
+  let before=0;
+  for(const m of rows){
+   const q=fn(v,m);if(!q)return v;
+   const dx=m.x-q[0],dy=m.y-q[1],r=dx*dx+dy*dy,g=1/(1+r/4);
+   before+=loss(r);
+   const J=trials.map(u=>{const p=fn(u,m)||q;return [(p[0]-q[0])*1e5,(p[1]-q[1])*1e5]});
+   for(let i=0;i<n;i++){
+    const [x,y]=J[i];b[i]+=g*(x*dx+y*dy);
+    for(let j=0;j<n;j++)A[i][j]+=g*(x*J[j][0]+y*J[j][1])
+   }
+  }
+  const step=solve(A,b),next=v.map((x,i)=>x+step[i]);
+  const penalty=a=>reg.reduce((s,r,i)=>s+r*(a[i]-origin[i])**2,0);
+  return cost(rows,m=>fn(next,m))+penalty(next)<before+penalty(v)?next:v
+ }
+ // Join only returning viewpoints with well-distributed, color-consistent
+ // 3D correspondences that also project into the later frame.
+ const bins=new Map(),links=new Map();
+ for(const q of points){
+  q.orig=q.X.slice();q.rows=[];
+  for(let j=0;j<q.pixels.length;j+=3){
+   const v=views[byTime.get(q.pixels[j])];
+   q.rows.push({v,x:q.pixels[j+1]-w/2,y:q.pixels[j+2]-h/2})
+  }
+  const k=Math.floor(q.t/45);if(!bins.has(k))bins.set(k,[]);
+  if(q.rgb>=0)bins.get(k).push(q)
+ }
+ const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
+ for(const [k,list] of bins){
+  const v=list[0].rows[0].v.i;
+  for(const [j,prev] of bins){
+   if(j>=k-4||dist(xs[v].slice(3),xs[prev[0].rows[0].v.i].slice(3))>1.5)continue;
+   const pairs=[],areas=new Set(),used=new Set();
+   for(const q of list){
+    const a=q.rows[0],cam=camera(xs[a.v.i]);
+    const candidates=prev.filter(p=>!used.has(p)&&!links.has(p)&&dist(p.X,q.X)<.18&&[0,8,16].every(b=>Math.abs((p.rgb>>b&255)-(q.rgb>>b&255))<14)).filter(p=>{
+     const uv=pix(cam,p.X);return uv&&Math.hypot(uv[0]-a.x,uv[1]-a.y)<5
+    });
+    if(candidates.length!==1||links.has(q))continue;
+    used.add(candidates[0]);pairs.push([q,candidates[0]]);
+    areas.add(Math.floor(a.x*3/w)+10*Math.floor(a.y*3/h))
+   }
+   if(pairs.length>=8&&areas.size>=4){
+    for(const [q,p] of pairs){p.rows.push(...q.rows);q.rows=[];links.set(q,p);links.set(p,q)}
+    break
+   }
+  }
+ }
+ const rows=[];
+ for(const q of points)for(const m of q.rows){m.q=q;m.v.rows.push(m);rows.push(m)}
+ const update=()=>views.forEach(v=>v.p=camera(xs[v.i]));
+ update();
+ const score=()=>cost(rows,m=>pix(m.v.p,m.q.X));
+ const before=score();
+ for(let pass=0;pass<5;pass++){
+  for(const p of points)if(p.rows.length)p.X=fit(p.X,p.rows,(x,m)=>pix(m.v.p,x),[4,4,4],p.orig);
+  for(const v of views)if(v.i&&v.rows.length>=6){
+   const cache=new Map();
+   xs[v.i]=fit(xs[v.i],v.rows,(a,m)=>{
+    if(!cache.has(a))cache.set(a,camera(a));return pix(cache.get(a),m.q.X)
+   },[2e5,2e5,2e5,8000,8000,8000],prior[v.i])
+  }
+  update();
+  let g=0,H=2000;
+  for(const m of rows){
+   const q=pix(m.v.p,m.q.X);if(!q)continue;
+   const dx=m.x-q[0],dy=m.y-q[1],a=1/(1+(dx*dx+dy*dy)/4);
+   g+=a*(dx*q[0]+dy*q[1]);H+=a*(q[0]**2+q[1]**2)
+  }
+  const old=F,e=score();F=Math.max(base*.9,Math.min(base*1.1,F*(1+g/H)));if(score()>e)F=old
+ }
+ const after=score();
+ return after<before?{xs,F,links:links.size/2,before,after}:null
+}
+async function optimize75(){
+ const src=trackData,m=maps73.get(src);
+ if(!m||busy)return;
+ if(layers.length)return toast('Optimalkan sebelum memasang objek 3D');
+ if(m.cloud.length<20)return toast('Belum cukup titik untuk optimasi');
+ const url=URL.createObjectURL(new Blob(['const rod='+rod.toString()+';const toCam='+toCam.toString()+';'+solve.toString()+';'+refine75.toString()+';onmessage=e=>postMessage(refine75(e.data))'],{type:'text/javascript'}));
+ let worker;
+ try{
+  busy=true;pause();$('#opt75').textContent='Mengoptimalkan…';
+  worker=new Worker(url);
+  const result=await new Promise((resolve,reject)=>{
+   worker.onmessage=e=>resolve(e.data);worker.onerror=reject;
+   worker.postMessage({xs:src.xs,times:src.times,F,w:aW,h:aH,points:m.cloud.filter((q,i)=>i%Math.ceil(m.cloud.length/2500)===0)})
+  });
+  if(trackData!==src||layers.length)return;
+  if(!result)return toast('Solusi awal dipertahankan');
+  trackData={...src,xs:result.xs,refined:{links:result.links,F:result.F}};
+  F=result.F;rebuildData(trackData);
+  busy=false;commit();scheduleDraft();refresh()
+ }catch(e){console.error(e);toast('Optimasi gagal')}
+ finally{worker?.terminate();URL.revokeObjectURL(url);busy=false;if(mode==='3d'&&trackData)cameraPanel73()}
+}
+function road75(data){
+ const cells=new Map(),pending=new Map(),{times,markers,stride}=data;
+ const skip=Math.max(2,Math.ceil(markers.length/650));
+ let count=0;
+ for(let h=0;h<markers.length;h+=skip){
+  const p=poses[times[h*stride]],row=markers[h];if(!p)continue;
+  for(let j=0;j<row.length&&row[j+2]>=0;j+=5){
+   const id=row[j+2],x=row[j+3],y=row[j+4];
+   let a=pending.get(id);
+   if(!a){pending.set(id,{p,d:ray(p,x,y),h});continue}
+   if(h-a.h<skip*2)continue;
+   const u=a.d,v=ray(p,x,y),b=p.C.map((c,i)=>c-a.p.C[i]);
+   const A=dot73(u,u),B=dot73(u,v),D=dot73(v,v),det=A*D-B*B;
+   if(det<.001*A*D)continue;
+   pending.delete(id);
+   const z=(D*dot73(b,u)-B*dot73(b,v))/det;
+   if(!(z>.5&&z<14))continue;
+   const X=u.map((r,i)=>a.p.C[i]+z*r);
+   if(Math.abs(X[1]-CAMH)>.45)continue;
+   const q=project(p,X,1);
+   if(q[2]<.4||Math.hypot(q[0]-x,q[1]-y)>1.5)continue;
+   const k=Math.round(X[0]*2)+65536*Math.round(X[2]*2);
+   let bin=cells.get(k);if(!bin)cells.set(k,bin=[]);
+   if(bin.length<64){bin.push(X[1]);count++}
+  }
+  if(h%(32*skip)===0)for(const [id,a] of pending)if(h-a.h>32*skip)pending.delete(id)
+ }
+ const heights=new Map(),tiles=[];
+ for(const [k,bin] of cells){
+  if(bin.length<3)continue;
+  bin.sort((a,b)=>a-b);
+  const m=bin[bin.length>>1];
+  let n=0,s=0;
+  for(const y of bin)if(Math.abs(y-m)<.09){s+=y;n++}
+  if(n>=3&&n>=.55*bin.length)heights.set(k,s/n)
+ }
+ // Interpolate a single missing vertex only when surrounded on opposite sides.
+ const infill=new Map();
+ for(const k of heights.keys())for(const d of [1,65536,65535,65537]){
+  const b=heights.get(k+2*d),a=heights.get(k);
+  if(!heights.has(k+d)&&Math.abs(a-b)<.12)infill.set(k+d,(a+b)/2)
+ }
+ for(const [k,v] of infill)heights.set(k,v);
+ const grid=new Map();
+ for(const [k,y] of heights){
+  let w=4,sum=4*y;
+  for(const d of [-1,1,-65536,65536]){
+   const v=y;const u=heights.get(k+d);
+   if(Math.abs(u-v)<.16){sum+=u;w++}
+  }
+  grid.set(k,sum/w)
+ }
+ function sample(x,z){
+  const i=Math.floor(x*2),j=Math.floor(z*2),k=i+65536*j;
+  const a=grid.get(k),b=grid.get(k+1),c=grid.get(k+65536),d=grid.get(k+65537);
+  if(!(Math.max(a,b,c,d)-Math.min(a,b,c,d)<.2))return null;
+  const u=x*2-i,v=z*2-j;
+  return (1-v)*(a+u*(b-a))+v*(c+u*(d-c))
+ }
+ for(const [k,a] of grid){
+  const z=Math.round(k/65536)/2,x=k/2-65536*z;
+  if(sample(x,z)!=null)tiles.push([[x,a,z],[x+.5,grid.get(k+1),z],[x+.5,grid.get(k+65537),z+.5],[x,grid.get(k+65536),z+.5]])
+ }
+ return {sample,tiles,count}
+}
+function roadLines75(g,Q,i){
+ const road=maps73.get(trackData)?.road;if(!road)return;
+ const C=poses[i].C;
+ for(const tile of road.tiles){
+  if(Math.abs(tile[0][2]-C[2])<13&&Math.abs(tile[0][0]-C[0])<8)path73(g,Q,tile,'#53ebc88a')
+ }
 }
 function map73(data,correction){
  const {times,markers,stride}=data,cloud=[],tracks=new Map(),floor=[],seen=new Set(),planes=[];
  const step=Math.max(1,Math.ceil(markers.length/2400));
- const road=markers.map((row,h)=>{
+ const roadRows=markers.map((row,h)=>{
   let n=row.length;while(n&&row[n-3]<0)n-=5;
   if(h%step)return row.subarray(0,n);
   const t=times[h*stride],p=poses[t];
@@ -4691,7 +4887,9 @@ function map73(data,correction){
  const bins=new Map();
  for(const q of cloud){const k=Math.floor(q.t/90);if(!bins.has(k))bins.set(k,[]);bins.get(k).push(q.X)}
  for(const [bin,list] of bins)planes74(list,bin*90+45,planes);
- maps73.set(data,{cloud,floor,planes});return road
+ const road=road75(data);
+ for(const {X} of floor)X[1]=road.sample(X[0],X[2])??CAMH;
+ maps73.set(data,{cloud,floor,planes,road});return roadRows
 }
 function surfaces73(i){return (maps73.get(trackData)?.planes||[]).filter(a=>Math.abs(a.t-i)<90)}
 // Surface depth tiles from nearby measurements. Only bridge samples that
@@ -4741,7 +4939,7 @@ function bind73(l,q){
 }
 
 async function track(){
-  if(busy||!N)return;busy=true;pause();poses=null;feats=[];
+  if(busy||!N)return;busy=true;pause();poses=null;feats=[];trackData=null;F=.75*Math.max(aW,aH);
   const bar=(label,p)=>{const e=$('#prog');if(e){e.value=p;$('#plabel').textContent=`${label} ${Math.round(p*100)}%`}};
   panel(`<div class="ph"><b>3D Camera</b></div><p id="plabel"></p><progress id="prog" max="1" value="0"></progress><div class="btns"><button id="cancel">Jeda</button></div>`);
   let stop=false;$('#cancel').onclick=()=>stop=true;
@@ -4928,7 +5126,13 @@ function quad(l){const img=l.item?{width:LW,height:LH}:textImage(l),base=l.depth
     }
     const c=l.ry*Math.PI/180+yaw;[x,z]=[x*Math.cos(c)+z*Math.sin(c),-x*Math.sin(c)+z*Math.cos(c)];return[x,y,z]};
   const lift=(l.style==='ground'||!l.onGround)?0:-h/2, o=[l.anchor[0]+l.px,l.anchor[1]+l.py+lift,l.anchor[2]+l.pz];
-  return[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>rot([x,y,0]).map((v,i)=>v+o[i]))}
+  const road=l.onGround&&flat&&!l.rx&&!l.rz&&maps73.get(trackData)?.road;
+  const center=road?road.sample(o[0],o[2]):null;
+  return[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>{
+   const q=rot([x,y,0]).map((v,i)=>v+o[i]);
+   if(center!=null)q[1]+=(road.sample(q[0],q[2])??center)-center;
+   return q
+  })}
 
 /* ---------- WebGL layer renderer (perspective correct) ---------- */
 const glc=document.createElement('canvas'),gl=glc.getContext('webgl',{premultipliedAlpha:true,antialias:true});
@@ -5207,6 +5411,7 @@ function drawScene73(g,i){
   line([cx+k,CAMH,cz-12],[cx+k,CAMH,cz+12],'#233548');
   line([cx-12,CAMH,cz+k],[cx+12,CAMH,cz+k],'#233548')
  }
+ roadLines75(g,Q,i);
  for(const plane of surfaces73(i))path73(g,Q,plane.corners,'#eea251');
  for(const list of [m.floor,m.cloud]){
   const size=W*(list===m.floor?.005:.009);
@@ -5392,9 +5597,9 @@ function cameraPanel73(){
  const m=maps73.get(trackData);
  panel(header('Tracking 3D')+`<div class="btns"><button id="tracked73" class="${scene73?'':'on'}">Camera</button><button id="scene73" class="${scene73?'on':''}">Scene</button><button id="manual73">Rec manual</button></div>
  <p style="margin-top:6px;color:#8de5d9">${scene73?'Seret untuk orbit · Dua jari untuk geser & zoom · Ketuk ganda untuk fokus':pending74.length?'Ketuk permukaan untuk '+pending74.length+' layer':attach73?'Ketuk bidang untuk menempelkan objek':'Ketuk jalan, titik 3D atau bidang jingga untuk menambah objek'}</p>
- <p>${m.floor.length} titik jalan · ${m.cloud.length} titik 3D · ${surfaces73(frame).length} bidang lokal</p>
- <p>${solveInfo}</p><div class="btns"><button id="chain74">Chain · Layer</button><button id="again">Track ulang</button></div>`);
- bindX();$('#chain74').onclick=choose74;$('#tracked73').onclick=()=>{scene73=null;open3d()};
+ <p>${m.road.tiles.length?m.road.tiles.length+' petak kontur jalan':'Kontur belum terukur · bidang datar'} · ${m.cloud.length} titik 3D · ${surfaces73(frame).length} bidang lokal</p>
+ <p>${solveInfo}</p><div class="btns"><button id="chain74">Chain · Layer</button><button id="opt75" ${trackData.refined?'disabled':''}>${trackData.refined?'Fokus '+trackData.refined.F.toFixed(2)+' px · '+trackData.refined.links+' tautan':'Optimalkan 3D'}</button><button id="again">Track ulang</button></div>`);
+ bindX();$('#opt75').onclick=optimize75;$('#chain74').onclick=choose74;$('#tracked73').onclick=()=>{scene73=null;open3d()};
  $('#scene73').onclick=()=>{pause();view.hidden=false;reset73();open3d()};
  $('#manual73').onclick=()=>{scene73=null;leaveCamera();orbit=true;changeSpace('rec')};
  $('#again').onclick=()=>{pause();scene73=attach73=null;poses=null;feats=[];refresh();open3d()};
@@ -5464,17 +5669,14 @@ function view_draw(i,clean=false){
   if(mode==='3d'&&poses){
    const Q=X=>project(poses[i],X,s);
    ctx.lineWidth=u;
+   roadLines75(ctx,Q,i);
    for(const a of surfaces73(i))path73(ctx,Q,a.corners,'#ffad49');
    ctx.fillStyle='#ffb44b';
    for(const q of maps73.get(trackData)?.cloud||[]){
     if(Math.abs(q.t-i)>55)continue;
     const [x,y,z]=Q(q.X);if(z>.1)ctx.fillRect(x-2*u,y-2*u,4*u,4*u)
    }
-   const p=poses[i],cx=Math.round(p.C[0]),cz=Math.floor(p.C[2]);
-   for(let j=1;j<13;j++){
-    path73(ctx,Q,[[cx-4,CAMH,cz+j],[cx+4,CAMH,cz+j]],'#57e5cd60',false);
-    path73(ctx,Q,[[cx+j-6,CAMH,cz+2],[cx+j-6,CAMH,cz+13]],'#57e5cd60',false)
-   }
+
   }
   if(mode==='3d'&&!poses){const x=horizon.x*W,y=horizon.y*H;ctx.strokeStyle='#20d5d2';ctx.lineWidth=2*u;ctx.setLineDash([8*u,6*u]);
     ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(x,y,11*u,0,7);ctx.stroke()}
@@ -5566,7 +5768,8 @@ view.onpointerdown=e=>{if(!N||busy||!inside())return;pause();
      const [u,v,z]=project(poses[frame],sample.X,1),r=Math.hypot(u-x*aW,v-y*aH);
      if(z>.1&&r<dist){dist=r;point={x:u,y:v,X:sample.X,point:true}}
     }
-    const chosen=q?.plane?q:(point||best||q);
+    const supported=q&&!q.plane&&maps73.get(trackData)?.road?.sample(q.X[0],q.X[2])!=null;
+    const chosen=q?.plane||supported?q:(point||best||q);
     if(!chosen)return toast('Tidak ada permukaan yang cukup jelas');
     if(pending74.length)return chain74(chosen);
     if(attach73){sel=attach73;attach73=null;bind73(sel,chosen);attrPanel();refresh();scheduleDraft();return}
@@ -11234,7 +11437,7 @@ async function snapshotProject(task,index){
     const d=a.trackData;
     if(!trackFiles.has(d)){
      const id=uniqueKey('t'),lengths=d.markers.map(p=>p.length);
-     const meta=new TextEncoder().encode(JSON.stringify({times:d.times,xs:d.xs,stride:d.stride,lengths}));
+     const meta=new TextEncoder().encode(JSON.stringify({times:d.times,xs:d.xs,stride:d.stride,lengths,refined:d.refined}));
      const blob=new Blob([new Uint32Array([meta.length]),meta,...d.markers]);
      trackFiles.set(d,{id,blob,bytes:blob.size})
     }
@@ -11341,7 +11544,7 @@ async function recover(p,run){
       let off=size+4;
       const markers=meta.lengths.map(n=>{const row=new Float32Array(bin.slice(off,off+n*4));off+=4*n;return row});
       if(off!==bin.byteLength)throw Error('Data kamera rusak');
-      c.trackData={times:meta.times,xs:meta.xs,stride:meta.stride,markers};
+      c.trackData={times:meta.times,xs:meta.xs,stride:meta.stride,markers,refined:meta.refined};
       trackFiles.set(c.trackData,{id:c.track,bytes:bin.byteLength});
       cameraUI.rebuild(c)
      }
@@ -11933,7 +12136,7 @@ function createEngine(){
  // Y down into Three.js axes and match the source focal length at neutral pose.
  const tracked=new T.Group(),panels74=[],depth74=[];
  scene.add(tracked);
- let dots74=null,mapRef74=null;
+ let roadMesh75=null,dots74=null,mapRef74=null;
  function tracking74(inspect){
   return cameraUI.world74(({items,m,p,i,F,aW,aH,walls})=>{
    tracked.visible=true;
@@ -11976,10 +12179,18 @@ function createEngine(){
     mesh.material.map.image=img;mesh.material.map.needsUpdate=true;
     mesh.material.opacity=alpha;mesh.material.depthTest=!!l.occlude;mesh.renderOrder=2+j
    });
+   if(roadMesh75)roadMesh75.visible=inspect;
    if(dots74)dots74.visible=inspect;
    if(!inspect)return;
    if(m!==mapRef74){
     if(dots74){tracked.remove(dots74);dots74.geometry.dispose();dots74.material.dispose()}
+    if(roadMesh75){tracked.remove(roadMesh75);roadMesh75.geometry.dispose();roadMesh75.material.dispose()}
+    const lines=[];
+    for(const tile of m.road.tiles)for(let k=0;k<4;k++)lines.push(...tile[k],...tile[(k+1)%4]);
+    const grid=new T.BufferGeometry();
+    grid.setAttribute('position',new T.Float32BufferAttribute(lines,3));
+    roadMesh75=new T.LineSegments(grid,new T.LineBasicMaterial({color:0x53ebc8,transparent:true,opacity:.65}));
+    roadMesh75.matrixAutoUpdate=false;roadMesh75.frustumCulled=false;tracked.add(roadMesh75);
     const positions=[],colors=[];
     for(const list of [m.floor,m.cloud])for(const q of list){
      positions.push(...q.X);const rgb=q.rgb>=0?q.rgb:list===m.floor?0x5ac9ca:0xffba66;
@@ -11993,6 +12204,7 @@ function createEngine(){
    const R=p.M,c=cameraPoint([0,0,0]);
    dots74.matrixAutoUpdate=false;
    dots74.matrix.set(xy*R[0],xy*R[1],xy*R[2],xy*c[0],-xy*R[3],-xy*R[4],-xy*R[5],-xy*c[1],-scale*R[6],-scale*R[7],-scale*R[8],focal-scale*c[2],0,0,0,1);
+   roadMesh75.matrix.copy(dots74.matrix);roadMesh75.matrixWorldNeedsUpdate=true;
    dots74.matrixWorldNeedsUpdate=true
   })
  }

@@ -1,8 +1,16 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 7.4](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v7.4/releases/Lukris-Flow-7.4.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 7.5](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v7.5/releases/Lukris-Flow-7.5.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 7.5
+
+Pilih klip, buka **Kamera 3D → Lacak → Track camera**. Garis hijau menunjukkan petak jalan yang dihitung dari pergeseran titik di beberapa frame. Ketuk petak untuk menempatkan objek. Sudut teks rebahan mengikuti tinggi lokal jika tersedia. **Scene** menampilkan petak dan titik dari sudut lain. Di area minim paralaks atau tekstur, editor masih memakai bidang datar. Ukuran dunia bersifat relatif terhadap asumsi tinggi kamera. Permukaan ini belum memetakan piksel per piksel ataupun memisahkan jalan dari trotoar secara semantik.
+
+Sebelum menambah objek 3D, **Optimalkan 3D** menjalankan lima iterasi penyesuaian kamera dan titik secara bergantian dalam worker, dengan batas 2.500 titik sampel. Kamera pertama tetap. Panjang fokus disesuaikan dalam rentang ±10% dari perkiraan awal. Koreksi distorsi lensa belum tersedia. Pencocokan kunjungan ulang memerlukan posisi kamera berdekatan dan minimal delapan pasangan titik yang sesuai secara geometri serta warna. Ini terbatas untuk lintasan dengan simpangan kecil. Hasil pose dan fokus tersimpan bersama data pelacakan.
+
+Uji geometri dengan `node tests/road75.cjs`. Uji mencakup bidang miring sintetis, data kosong, kurang paralaks, kunjungan ulang, penolakan warna yang tidak sesuai, dan penurunan galat proyeksi. Mode pemulihan Android memakai perender sederhana terpisah dan tidak menerapkan mesh editor.
 
 ## Android 7.4
 
