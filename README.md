@@ -1,8 +1,16 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 6.7](releases/Lukris-Flow-6.7.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 6.8](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-6.8.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 6.8
+
+Bilah status tersembunyi saat editor aktif. Usap dari atas untuk melihat jam dan baterai sementara. Area konten memperhitungkan lubang kamera, navigasi sistem dan keyboard.
+
+Jika proses renderer WebView mati, aplikasi melepaskan WebView dan membuka layar pemulihan. Setelah crash, versi WebView yang sama akan membuka pemulihan sampai pengguna menekan **Buka lagi editor lengkap** atau memperbarui WebView. Proyek lama tidak dihapus.
+
+Mode pemulihan memproses satu klip baru dalam satu lintasan dengan decoder Android, pelacakan kamera C++ dan encoder AVC MediaCodec. Masukkan judul dipisahkan koma. Masing-masing ditempatkan pada bidang jalan selama bagian waktunya. Mode ini menghasilkan MP4 tanpa audio dengan sisi terpanjang 320 piksel, mempertahankan waktu frame sumber dan tidak memuat timeline, efek, atau checkpoint editor. Biarkan layar terbuka sampai file tersimpan di Download/Lukris.
 
 ## Auto Caption
 
@@ -90,8 +98,8 @@ Jalankan python tests/touch.py video.mp4 dengan Playwright dan Chromium untuk me
 ## Player 6.6
 
 - Sentuh video, gambar, stiker, bentuk atau teks di pemutar untuk memilih baris timeline yang sesuai. Seret di 2D untuk memindahkan. Dalam jarak 7 piksel layar dari sumbu tengah, garis magenta muncul. Lepas untuk mengunci atau lanjut tarik melewati 12 piksel untuk melepaskannya.
-- Ketuk 3D untuk masuk Rec Cam. Geser objek untuk mengatur rotasi X dan Y. Rotasi objek disimpan di proyek dan digunakan saat ekspor. Tombol panah melingkar untuk reset transformasi objek.
-- Di Bebas, satu jari mengorbit dan dua jari menggeser atau memperbesar pandangan. Ketuk Orbit untuk beralih ke kontrol Objek. Reset di Orbit mengembalikan posisi pengamat. Kamera berwarna toska dan garis bidang pandang hanya terlihat di Bebas.
+- Ketuk 3D untuk membuka dunia dari arah Rec Cam. Garis toska menandai bidang rekaman. Ketuk Bebas untuk melihat kamera dan cakupannya dari luar. Pandangan kedua mode disimpan terpisah selama sesi. Kisi, garis bantu, dan navigasi pengamat tidak mengubah hasil ekspor.
+- Di kedua mode, geser satu jari untuk orbit. Geser dua jari untuk pan atau cubit untuk zoom di titik sentuh. Reset di Orbit mengembalikan sudut pandang awal. Ketuk Orbit untuk beralih ke Objek, lalu geser pada objek untuk memutarnya dan menyimpan rotasi di proyek. Reset di Objek mengatur ulang transformasi objek.
 - Dunia editor memakai bidang bertekstur, dengan jarak antar-layer diperbesar di tampilan Bebas untuk memudahkan navigasi. Klip dan hasil tracking-nya ditampilkan sebagai satu komposit. Ini tidak merekonstruksi geometri jalan dari video. Tombol Kamera 3D membuka panel pelacakan.
 - Pustaka Three.js r128 dan font Font Awesome Free 6.7.2 disertakan secara lokal di dalam HTML. Lihat assets/licenses untuk lisensi. Emoji stiker merupakan konten pengguna. Versi Android tetap memerlukan WebGL untuk mode ruang dan stabilizer.
 - Tes UI dengan python tests/world.py video.mp4 memakai video potret 389491_tiny.mp4, Chromium dan Playwright.

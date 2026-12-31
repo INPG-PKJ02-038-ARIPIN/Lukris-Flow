@@ -160,6 +160,7 @@ var Log=function(){var i=new Date,r=4;return{setLogLevel:function(t){r=t==this.d
 </style><style>
 #stageBar{display:flex;justify-content:center;gap:4px;background:#0e0f12;padding:5px 0;width:100%}
 #stageBar button{background:#22252b;font:600 11px system-ui;color:#d3d6dc;border:0;padding:6px 9px;margin:0;border-radius:7px;white-space:nowrap}
+@media(max-width:380px){#stageBar button{padding:6px 5px;font-size:10px}}
 #stageBar .on{background:#50e6ce;color:#0b2420}
 #worldView{position:absolute;inset:0;width:100%;height:100%;z-index:9}
 #vertical,#horizontal{position:absolute;z-index:12;background:#fb59d6;box-shadow:0 0 4px #fc48c888;pointer-events:none}
@@ -5825,24 +5826,24 @@ const clipNow=()=>{const[a,b,x]=pasangan();return x>.5?b:a};
 function changeSpace(mode){
  if(window.scanning||window.writeMovie)return;
  if(window.dockOpen){leaveCamera();if(window.dockOpen)return}
- space=mode;freeDirty=true;worldView.hidden=mode!=='free';
+ space=mode;freeDirty=true;worldView.hidden=mode==='flat';
  if(mode==='free'){playing=false;label()}
  for(const id of ['recMode','freeMode'])$(id).hidden=mode==='flat';
- $('orbitMode').hidden=mode!=='free';$('orbitMode').textContent=orbit?'Orbit':'Objek';
+ $('orbitMode').title=orbit?'Seret untuk orbit, cubit untuk zoom, geser dua jari untuk pan':'Seret untuk memutar objek';$('orbitMode').hidden=mode==='flat';$('orbitMode').textContent=orbit?'Orbit':'Objek';
  for(const [id,yes] of Object.entries({flatMode:mode==='flat',depthMode:mode!=='flat',freeMode:mode==='free',recMode:mode==='rec'}))$(id).classList.toggle('on',yes);
  clearLines();spin=null;window.active3D=null;fingers.clear()
 }
 $('flatMode').onclick=()=>changeSpace('flat');
 $('depthMode').onclick=$('recMode').onclick=()=>changeSpace('rec');
 $('freeMode').onclick=()=>changeSpace('free');
-$('orbitMode').onclick=()=>{orbit=!orbit;changeSpace('free')};
+$('orbitMode').onclick=()=>{orbit=!orbit;changeSpace(space)};
 function selectedItem(){return isKlip()?S.klip[idx()]:terpilih()}
 function redraw(k){
  if(k?.m&&M[k.m])lukisM(k.m);
  freeDirty=kotor=true
 }
 $('resetPose').onclick=()=>{
- if(space==='free'&&orbit){worldEngine?.reset();freeDirty=true;return}
+ if(space!=='flat'&&orbit){worldEngine?.reset();freeDirty=true;return}
  const k=selectedItem();if(!k)return;
  if(window.active3D){window.active3D.rx=window.active3D.ry=0;redraw(k);scheduleDraft();return}
  catat();Object.assign(k,{x:0,y:0,z:1,r:0,yaw3:0,pitch3:0});redraw(k);scheduleDraft()
@@ -5900,9 +5901,17 @@ function createEngine(){
  grid.position.y=-.72;
  const rig=new T.Group();rig.add(helper,grid,body,lens,axes);scene.add(rig);
  const slots=[],ray=new T.Raycaster(),target=new T.Vector3();
- let az,el,dist;
- function reset(){az=.86;el=.34;dist=3.6;target.set(0,0,.54)}reset();
  const focal=1.25;
+ const views={rec:{},free:{}};
+ function view(){return space==='free'?views.free:views.rec}
+ function reset(v=view()){
+  const side=v===views.free;
+  Object.assign(v,{az:side ? .86 : 0,el:side ? .34 : 0,dist:side?3.6:focal,target:new T.Vector3(0,0,side ? .54 : 0)})
+ }
+ reset(views.free);reset(views.rec);
+ const frame=new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1,1)),new T.LineBasicMaterial({color:0x53e7d1,depthTest:false,transparent:true,opacity:.86}));
+ frame.renderOrder=10000;rig.add(frame);
+ function units(){return 2*view().dist*Math.tan(cam.fov*Math.PI/360)/Math.max(1,bingkai.clientHeight)}
  function begin(free){
   const w=free?bingkai.clientWidth:LW,h=free?bingkai.clientHeight:LH;
   if(!w||!h)return;
@@ -5911,7 +5920,15 @@ function createEngine(){
   rec.aspect=LW/LH;rec.fov=360/Math.PI*Math.atan(.5/focal);rec.position.set(0,0,focal);
   rec.updateProjectionMatrix();rec.updateMatrixWorld();helper.update();
   body.position.set(0,0,focal+.14);lens.position.set(0,0,focal+.02);
-  cam.aspect=w/h;cam.updateProjectionMatrix();cam.position.set(dist*Math.cos(el)*Math.sin(az),dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));cam.position.add(target);cam.lookAt(target);
+  const {az,el,dist,target}=view(),side=space==='free';
+  // Reveal the physical camera after moving away from its optical center.
+  const outside=side||dist>focal+.45||Math.abs(az)>.52||Math.abs(el)>.52;
+  helper.visible=body.visible=lens.visible=outside;
+  grid.position.y=side?-.72:-.56;
+  frame.scale.set(LW/LH,1,1);
+  cam.aspect=w/h;
+  cam.fov=side?43:360/Math.PI*Math.atan(.62*Math.max(1,rec.aspect/cam.aspect)/focal);
+  cam.updateProjectionMatrix();cam.position.set(dist*Math.cos(el)*Math.sin(az),dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));cam.position.add(target);cam.lookAt(target);
   for(const s of slots)s.mesh.visible=s.outline.visible=false
  }
  function plane(i,k,img,id,free){
@@ -5924,7 +5941,7 @@ function createEngine(){
   }
   const {mesh,outline,tex}=slots[i],a=LW/LH;
   tex.image=img;tex.needsUpdate=true;mesh.visible=true;mesh.userData.id=id;mesh.renderOrder=i;
-  const [x,y]=pivot(k),z=free?Math.min(.24,i*.032):0;
+  const [x,y]=pivot(k),z=free&&space==='free'?Math.min(.24,i*.032):0;
   mesh.scale.set(a,1,1);mesh.rotation.set(k.pitch3||0,k.yaw3||0,0,'YXZ');
   mesh.position.set(x/LH,-y/LH,z);
   const local=new T.Vector3((k.m?(k.x||0):0)-x,y-(k.m?(k.y||0):0),0).divideScalar(LH).applyQuaternion(mesh.quaternion);
@@ -5944,7 +5961,10 @@ function createEngine(){
    b.width=LW;b.height=LH;gambarApa(b.getContext('2d'),l,waktu-l.mulai);
    plane(j,l,b,'L'+n,true);slots[j++].buf=b
   });
-  renderer.render(scene,cam);worldView.width=renderer.domElement.width;worldView.height=renderer.domElement.height;
+  renderer.render(scene,cam);
+  if(worldView.width!==renderer.domElement.width||worldView.height!==renderer.domElement.height){
+   worldView.width=renderer.domElement.width;worldView.height=renderer.domElement.height;
+  }
   worldView.getContext('2d').drawImage(renderer.domElement,0,0)
  }
  function pick(e){
@@ -5952,17 +5972,32 @@ function createEngine(){
   const r=worldView.getBoundingClientRect();
   ray.setFromCamera({x:(e.clientX-r.x)*2/r.width-1,y:1-(e.clientY-r.y)*2/r.height},cam);
   const hits=ray.intersectObjects(slots.filter(s=>s?.mesh.visible).map(s=>s.mesh),false);
+  hits.sort((a,b)=>b.object.renderOrder-a.object.renderOrder);
   for(const {object,uv} of hits){
    const img=object.material.map.image;
    if(object.userData.id.startsWith('klip')||img.getContext('2d').getImageData(Math.floor(uv.x*img.width),Math.floor((1-uv.y)*img.height),1,1).data[3]>10)return object.userData.id
   }
   return null
  }
- return {pick,free,render,reset,move(dx,dy){az-=dx*.011;el=batas(el+dy*.011,-1.52,1.52)},pan(dx,dy){target.add(new T.Vector3(-dx,dy,0).applyQuaternion(cam.quaternion).multiplyScalar(dist/bingkai.clientHeight))},zoom(f){dist=batas(dist*f,.22,16)}}
+ return {pick,free,render,reset,view,
+  move(dx,dy){
+   const v=view(),speed=2.7/Math.max(240,Math.min(bingkai.clientWidth,bingkai.clientHeight));
+   v.az-=dx*speed;v.el=batas(v.el+dy*speed,-1.53,1.53)
+  },
+  pan(dx,dy){view().target.add(new T.Vector3(-dx,dy,0).applyQuaternion(cam.quaternion).multiplyScalar(units()))},
+  zoom(f,x,y){
+   const v=view(),old=v.dist;
+   v.dist=batas(old*f,.16,24);
+   if(x!=null){
+    const r=worldView.getBoundingClientRect(),k=old/v.dist-1;
+    this.pan((r.left+r.width/2-x)*k,(r.top+r.height/2-y)*k)
+   }
+  }
+ }
 }
 function engine(){return worldEngine||(worldEngine=createEngine())}
 function updateWorld(){
- if(space!=='free'||window.writeMovie||!library.hidden)return;
+ if(space==='flat'||window.writeMovie||!library.hidden)return;
  if(!freeDirty&&!playing&&updateWorld.t===waktu&&updateWorld.id===pilih)return;
  updateWorld.t=waktu;updateWorld.id=pilih;freeDirty=false;
  try{engine().free()}catch(e){console.error(e);changeSpace('flat');alertKecil('Tampilan 3D tidak tersedia')}
@@ -5984,37 +6019,73 @@ function renderItem(ctx,k,t){
  tmpPlane.width=LW;tmpPlane.height=LH;gambarApa(tmpPlane.getContext('2d'),k,t);engine().render(ctx,k,tmpPlane)
 }
 const fingers=new Map();
-bingkai.addEventListener('pointerdown',e=>{
- if(space==='flat'||window.dockOpen||e.target===kosong)return;
- e.preventDefault();e.stopImmediatePropagation();bingkai.setPointerCapture(e.pointerId);fingers.set(e.pointerId,e);
- if(fingers.size>1)return;
- const free=space==='free';let id=pilih;
+function beginDrag(e,nav){
+ const id=nav?null:engine().pick(e);
  let tracked=null;
- if(!free){const n=cariLapis(e),i=pickMain(e);
- if(n<0&&i>=0)tracked=cameraUI.hit(e,i,true);
- id=n>=0?'L'+n:i>=0?'klip'+i:null}
- if(free&&!orbit)id=engine().pick(e)||id;
- if(!free||!orbit)selectObject(id);
- const k=selectedItem();
- if(tracked){window.active3D=tracked;cameraUI.rows()}
- spin={tracked,rx:tracked?.rx||0,ry:tracked?.ry||0,x:e.clientX,y:e.clientY,k,yaw:k?.yaw3||0,pitch:k?.pitch3||0,nav:free&&(orbit||!k)}
+ if(!nav){
+  if(id?.startsWith('klip')&&space==='rec'){
+   const v=engine().view();
+   if(!v.az&&!v.el&&!v.target.lengthSq()&&v.dist===1.25){
+    const r=worldView.getBoundingClientRect();
+    tracked=cameraUI.hit({clientX:r.x+r.width/2+(e.clientX-r.x-r.width/2)*1.24,
+                          clientY:r.y+r.height/2+(e.clientY-r.y-r.height/2)*1.24},clipNow(),true)
+   }
+  }
+  selectObject(id);
+  if(tracked){window.active3D=tracked;cameraUI.rows()}
+ }
+ const k=id?selectedItem():null;
+ spin={tracked,rx:tracked?.rx||0,ry:tracked?.ry||0,x:e.clientX,y:e.clientY,k,yaw:k?.yaw3||0,pitch:k?.pitch3||0,nav:nav||!k,pan:e.button===1||e.shiftKey}
+}
+bingkai.addEventListener('pointerdown',e=>{
+ if(space==='flat'||window.dockOpen||e.target===kosong||e.button>1)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(fingers.size>=2)return;
+ bingkai.setPointerCapture(e.pointerId);fingers.set(e.pointerId,e);
+ if(fingers.size===1)beginDrag(e,orbit||e.button===1||e.shiftKey);
+ else if(spin){if(spin.moved)scheduleDraft();spin.multi=true}
 },true);
 bingkai.addEventListener('pointermove',e=>{
  if(!spin||!fingers.has(e.pointerId))return;
- const prev=fingers.get(e.pointerId);fingers.set(e.pointerId,e);freeDirty=true;
- if(space==='free'&&fingers.size===2){
+ e.preventDefault();e.stopImmediatePropagation();
+ const prev=fingers.get(e.pointerId);fingers.set(e.pointerId,e);
+ if(fingers.size===2){
   const other=[...fingers.values()].find(p=>p.pointerId!==e.pointerId);
-  const gap=p=>Math.max(1,Math.hypot(other.clientX-p.clientX,other.clientY-p.clientY));
-  engine().zoom(gap(prev)/gap(e));engine().pan((e.clientX-prev.clientX)/2,(e.clientY-prev.clientY)/2);
-  spin.x=e.clientX;spin.y=e.clientY;return
+  const gap=p=>Math.max(16,Math.hypot(other.clientX-p.clientX,other.clientY-p.clientY));
+  engine().zoom(gap(prev)/gap(e),(prev.clientX+other.clientX)/2,(prev.clientY+other.clientY)/2);
+  engine().pan((e.clientX-prev.clientX)/2,(e.clientY-prev.clientY)/2);
+  freeDirty=true;return
  }
  const dx=e.clientX-spin.x,dy=e.clientY-spin.y;
- if(spin.nav){engine().move(dx,dy);spin.x=e.clientX;spin.y=e.clientY}
- else if(spin.tracked){spin.moved=true;spin.tracked.rx=spin.rx+dy*.65;spin.tracked.ry=spin.ry+dx*.65;redraw(spin.k)}
- else if(spin.k){if(!spin.moved)catat();spin.moved=true;spin.k.yaw3=spin.yaw+dx*.012;spin.k.pitch3=spin.pitch+dy*.012;redraw(spin.k)}
+ if(!spin.moved&&Math.hypot(dx,dy)<4)return;
+ freeDirty=true;
+ if(spin.nav){
+  if(spin.pan)engine().pan(dx,dy);else engine().move(dx,dy);
+  spin.x=e.clientX;spin.y=e.clientY
+ }else if(spin.tracked){
+  spin.tracked.rx=spin.rx+dy*.48;spin.tracked.ry=spin.ry+dx*.48;redraw(spin.k)
+ }else if(spin.k){
+  if(!spin.moved)catat();
+  spin.k.yaw3=spin.yaw+dx*.008;spin.k.pitch3=spin.pitch+dy*.008;redraw(spin.k)
+ }
+ spin.moved=true
 },true);
-for(const name of ['pointerup','pointercancel'])bingkai.addEventListener(name,e=>{fingers.delete(e.pointerId);if(!fingers.size&&spin){if(spin.moved)scheduleDraft();spin=null}},true);
-bingkai.addEventListener('wheel',e=>{if(space==='free'){e.preventDefault();e.stopImmediatePropagation();engine().zoom(Math.exp(e.deltaY*.001));freeDirty=true}},{capture:true,passive:false});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])bingkai.addEventListener(name,e=>{
+ if(!fingers.delete(e.pointerId)||!spin)return;
+ e.stopImmediatePropagation();
+ if(fingers.size){
+  const remaining=fingers.values().next().value;
+  spin={x:remaining.clientX,y:remaining.clientY,nav:true,multi:true};return
+ }
+ if(spin.moved&&!spin.nav)scheduleDraft();
+ if(name==='pointerup'&&spin.nav&&!spin.multi&&!spin.moved&&!spin.pan)selectObject(engine().pick(e));
+ spin=null
+},true);
+bingkai.addEventListener('wheel',e=>{
+ if(space==='flat'||window.dockOpen)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ engine().zoom(Math.exp(batas(e.deltaY*(e.deltaMode?16:1)*.0013,-.6,.6)),e.clientX,e.clientY);freeDirty=true
+},{capture:true,passive:false});
 changeSpace('flat');
 const iconKeys={'Auto Caption':'f20a','Selesai':'f00c','Edit':'f304','Stabilizer':'f05b','Matikan stabilizer':'f05b','Kamera 3D':'f1b2','Kompres':'f066','Ganti':'f362','Belah':'f0c4','Gandakan':'f0c5','Maju':'f04a','Mundur':'f04e','Hapus':'f2ed','Gerak':'f83e','Isi/garis':'f576','Ke depan':'f5fd','Teks':'f031','Stiker':'f118','Overlay':'f5fd','Shape':'f61f','Filter':'f042','Transisi':'f074','Kode':'f121','Kembali':'f053','Tambah teks':'f031','Template teks':'f5aa','Musik':'f001','Stok':'f03e','Proyek':'f07c','Media':'f03d','Solid':'f0c8','Null':'f05b','Partikel':'f890','Impor':'f56f','Kamera':'f030'};
 const glyphs=Object.assign(Object.create(null),{'✓':'f00c','✔':'f00c','▸':'f04b','▶':'f04b','❚❚':'f04c','⏸':'f04c','✕':'f00d','×':'f00d','✖':'f00d','↶':'f0e2','↷':'f01e','↺':'f2ea','＋':'2b','+':'2b','−':'f068','⌖':'f05b','◉':'f192','◌':'f110','⋈':'f074','🔊':'f028','🔇':'f6a9','🔈':'f026','▴':'f077','▾':'f078','⌄':'f078','◆':'f219','▼':'f078','▲':'f077','‹':'f053','›':'f054','✓':'f00c','🗑':'f2ed','⚙':'f013','🔍':'f002','⤓':'f019','⊘':'f05e','⊕':'f055'});

@@ -1,0 +1,11 @@
+set -e
+export PATH=/tmp/android-15:$PATH
+A=/tmp/android-35/android.jar
+mkdir -p classes dex
+java -jar /tmp/ecj.jar -nowarn -1.8 -classpath "$A" -d classes Check.java
+d8 --lib "$A" --min-api 29 --output dex classes/studio/lukris/check/*.class
+aapt2 link -I "$A" --manifest AndroidManifest.xml -A assets -o base.apk
+python -c 'import zipfile;zipfile.ZipFile("base.apk","a").write("dex/classes.dex","classes.dex")'
+zipalign -f 4 base.apk aligned.apk
+export PASS=$(cat /tmp/apkpass)
+apksigner sign --ks /tmp/lukris.p12 --ks-pass env:PASS --out test.apk aligned.apk

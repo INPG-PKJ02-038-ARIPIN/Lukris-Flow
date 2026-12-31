@@ -232,3 +232,57 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_studio_lukris_camera_Scan_step(JNIE
  if(a)e->SetByteArrayRegion(a,0,o.size()*4,(const jbyte*)o.data());return a;
 }
 #endif
+
+#ifdef __ANDROID__
+// Copy one flexible YUV plane, honoring padding and interleaved chroma.
+// A small alpha mask is shared by all frames of each title.
+extern "C" JNIEXPORT jboolean JNICALL Java_studio_lukris_camera_NativeMovie_plane(
+ JNIEnv* e,jclass,jobject src,jint sr,jint sp,jint l,jint top,jint sw,jint sh,
+ jobject dst,jint dr,jint dp,jint w,jint h,jobject mask,jint mw,jint mh,
+ jint x,jint y,jint size,jint ink){
+ auto s=(uint8_t*)e->GetDirectBufferAddress(src);
+ auto d=(uint8_t*)e->GetDirectBufferAddress(dst);
+ if(!s||!d||min({sr,sp,sw,sh,dr,dp,w,h})<1||l<0||top<0||
+   (int64_t(top)+sh-1)*sr+(int64_t(l)+sw-1)*sp>=e->GetDirectBufferCapacity(src)||
+   int64_t(h-1)*dr+int64_t(w-1)*dp>=e->GetDirectBufferCapacity(dst))return false;
+ s+=int64_t(top)*sr+int64_t(l)*sp;
+ vector<int> col(w);
+ for(int i=0;i<w;++i)col[i]=int64_t(i)*sw/w*sp;
+ for(int j=0;j<h;++j){
+  auto row=s+int64_t(j)*sh/h*sr;
+  for(int i=0;i<w;++i)d[j*dr+i*dp]=row[col[i]];
+ }
+ if(mask&&size>0&&size<=w*4&&mw>0&&mh>0){
+  auto a=(uint8_t*)e->GetDirectBufferAddress(mask);
+  if(!a||int64_t(mw)*mh>e->GetDirectBufferCapacity(mask))return false;
+  int dh=max(1,mh*size/mw),left=x-size/2,up=y-dh;
+  for(int j=max(0,up);j<min(y,h);j++)for(int i=max(0,left);i<min(w,left+size);i++){
+   int alpha=a[(j-up)*mh/dh*mw+(i-left)*mw/size];
+   auto &pixel=d[j*dr+i*dp];pixel=(pixel*(255-alpha)+ink*alpha+127)/255;
+  }
+ }
+ return true;
+}
+#endif
+#ifdef __ANDROID__
+// Intersect a screen ray with the road once, then reproject its world position.
+extern "C" JNIEXPORT void JNICALL Java_studio_lukris_camera_NativeMovie_anchor(
+ JNIEnv*e,jclass,jlong ptr,jdoubleArray coord){
+ auto&t=*reinterpret_cast<Tracker*>(ptr);Rot R(t.v);auto m=R.m;
+ double c[6];e->GetDoubleArrayRegion(coord,0,6,c);
+ if(c[2]==0){
+  double a=(c[3]-.5)*t.w/t.F,b=(c[4]-.5)*t.h/t.F;
+  c[2]=(1.5-t.v[4])/max(.05,a*m[1]+b*m[4]+m[7]);
+  c[0]=t.v[3]+c[2]*(a*m[0]+b*m[3]+m[6]);
+  c[1]=t.v[5]+c[2]*(a*m[2]+b*m[5]+m[8]);
+ }
+ double x=c[0]-t.v[3],y=1.5-t.v[4],z=c[1]-t.v[5],depth=m[6]*x+m[7]*y+m[8]*z;
+ c[5]=0;
+ if(depth>.05){
+  c[3]=.5+t.F*(m[0]*x+m[1]*y+m[2]*z)/(depth*t.w);
+  c[4]=.5+t.F*(m[3]*x+m[4]*y+m[5]*z)/(depth*t.h);
+  c[5]=c[2]/depth;
+ }
+ e->SetDoubleArrayRegion(coord,0,6,c);
+}
+#endif

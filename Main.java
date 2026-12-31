@@ -7,7 +7,7 @@ import android.provider.MediaStore;
 import android.view.*;
 import android.webkit.*;
 import java.io.*;
-public class Main extends Activity {
+public class Main extends FlowScreen {
  Detail detail; Speech speech; Stabilizer stabilizer; Vault vault;WebView web; Scan scan; Codec movie;Export exporter;
  ValueCallback<Uri[]> picker;
  final String home="https://appassets.androidplatform.net/index.html";
@@ -39,8 +39,12 @@ public class Main extends Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);
+  android.content.pm.PackageInfo pkg=WebView.getCurrentWebViewPackage();
+  String version=pkg==null?"missing":pkg.packageName+"-"+pkg.versionName;
+  if(pkg==null||version.equals(getPreferences(0).getString("failedRenderer",""))){
+   recover();return;
+  }
   web=new WebView(this);setContentView(web);web.setBackgroundColor(0xff121214);
-  web.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i.consumeSystemWindowInsets();});
   web.setKeepScreenOn(true);WebSettings s=web.getSettings();
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(true);s.setMediaPlaybackRequiresUserGesture(false);
   scan=new Scan(getApplicationContext());web.addJavascriptInterface(scan,"LukrisScan");
@@ -50,6 +54,17 @@ public class Main extends Activity {
   movie=new Codec(scan);exporter=new Export(movie);web.addJavascriptInterface(exporter,"LukrisCodec");
   web.addJavascriptInterface(sink,"LukrisSave");
   web.setWebViewClient(new WebViewClient(){
+   @Override public boolean onRenderProcessGone(WebView dead,RenderProcessGoneDetail info){
+    android.util.Log.e("Lukris","Renderer lost "+version+" crash="+info.didCrash());
+    if(dead.getParent() instanceof ViewGroup)((ViewGroup)dead.getParent()).removeView(dead);
+    dead.destroy();
+    if(dead==web){
+     web=null;
+     if(info.didCrash())getPreferences(0).edit().putString("failedRenderer",version).apply();
+     if(!isFinishing()&&!isDestroyed())recover();
+    }
+    return true;
+   }
    public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return !r.getUrl().toString().equals(home);}
    public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
     if("appassets.androidplatform.net".equals(r.getUrl().getHost())&&r.getUrl().getPath().startsWith("/local/")){
@@ -74,8 +89,13 @@ public class Main extends Activity {
   });
   web.loadUrl(home);
  }
+ void recover(){
+  startActivity(new Intent(this,Recovery.class));
+  finish();
+ }
  protected void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);
+  if(web==null)return;
   if(code==71||code==72){vault.result(code,result==RESULT_OK&&data!=null?data.getData():null);return;}
   if(code!=11||picker==null)return;
   java.util.ArrayList<Uri> list=new java.util.ArrayList<>();
@@ -88,7 +108,8 @@ public class Main extends Activity {
   java.util.ArrayList<Integer> ids=new java.util.ArrayList<>();for(Uri u:list)ids.add(scan.register(u));ValueCallback<Uri[]> cb=picker;picker=null;web.evaluateJavascript("window.lukrisIds="+ids.toString(),z->cb.onReceiveValue(list.isEmpty()?null:list.toArray(new Uri[0])));
  }
  public void onBackPressed(){
+  if(web==null){finish();return;}
   web.evaluateJavascript("(()=>{if(window.dockOpen){cameraHost.shadowRoot.querySelector('#back').click();return true}if(!lembar.hidden){kl.querySelector('button').click();return true}if(pilih){pilih=null;tata();return true}if(window.flowBack&&window.flowBack())return true;return false})()",r->{if(!"true".equals(r))new AlertDialog.Builder(this).setMessage("Keluar dan tutup proyek ini?").setNegativeButton("Batal",null).setPositiveButton("Keluar",(d,i)->finish()).show();});
  }
- protected void onDestroy(){speech.stop();detail.stop();stabilizer.stop();vault.closeSource();exporter.cancel();movie.destroy();scan.cancel();sink.finish(false);web.destroy();super.onDestroy();}
+ protected void onDestroy(){if(scan!=null){speech.stop();detail.stop();stabilizer.stop();vault.closeSource();exporter.cancel();movie.destroy();scan.cancel();sink.finish(false);if(web!=null)web.destroy();}super.onDestroy();}
 }
