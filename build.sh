@@ -10,5 +10,5 @@ python -c 'import zipfile;zipfile.ZipFile("base.apk","a").write("dex/classes.dex
 python -c 'import zipfile,glob; z=zipfile.ZipFile("base.apk","a",8);[z.write(p) for p in glob.glob("lib/*/*.so")];z.close()'
 zipalign -f 4 base.apk aligned.apk
 export PASS=${PASS:-$(cat /tmp/apkpass)}
-apksigner sign --ks "${KEYSTORE:-/tmp/lukris.p12}" --ks-pass env:PASS --out ../Lukris-Flow-7.1.apk aligned.apk
-apksigner verify --verbose ../Lukris-Flow-7.1.apk
+apksigner sign --ks "${KEYSTORE:-/tmp/lukris.p12}" --ks-pass env:PASS --out ../Lukris-Flow-7.3.apk aligned.apk
+apksigner verify --verbose ../Lukris-Flow-7.3.apk

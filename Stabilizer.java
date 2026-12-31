@@ -14,12 +14,16 @@ final public class Stabilizer {
  static native boolean finish(long ptr,String path,int rotation);
  static native void drop(long ptr);
  @JavascriptInterface public int progress(){return percent;}
+ private String activeKey;
+ @JavascriptInterface public synchronized void cancel(String key){
+  if(active!=null&&key.equals(activeKey))active.interrupt();
+ }
  synchronized void stop(){if(active!=null)active.interrupt();}
  @JavascriptInterface public synchronized boolean begin(int id,String key,double from,double duration){
   Uri source=scan.files.get(id);
   if(active!=null||source==null||!key.matches("t[0-9a-z]{4,60}")||!(from>=0&&duration>0))return false;
   File dest=scan.vault.path(key);if(dest.exists())return false;
-  percent=0;
+  activeKey=key;percent=0;
   active=new Thread(()->{
 
    File tmp=new File(dest+".part");long ptr=0;int result=-1;
@@ -42,6 +46,7 @@ final public class Stabilizer {
      try{
       byte[] gray;
       while((gray=d.read())!=null){
+       if(Thread.currentThread().isInterrupted())throw new InterruptedException();
        long time=d.timeUs();if(time<start)continue;if(time>=end)break;
        int[] size=d.size();if(ptr==0)ptr=create(size[0],size[1],fps);
        if(ptr==0||!push(ptr,gray,size[0],size[1],time/1000000f))throw new IOException("mesh");
@@ -51,8 +56,9 @@ final public class Stabilizer {
      if(ptr==0||!finish(ptr,pass==0?null:tmp.getAbsolutePath(),rot))throw new IOException("frame count");
      percent=(pass+1)*49;
     }
+    if(Thread.currentThread().isInterrupted())throw new InterruptedException();
     Vault.move(tmp,dest);result=100;
-   }catch(Throwable e){android.util.Log.e("Lukris","Stabilizer",e);}
+   }catch(Throwable e){if(!Thread.currentThread().isInterrupted())android.util.Log.e("Lukris","Stabilizer",e);}
    finally{
     if(ptr!=0)drop(ptr);tmp.delete();
     synchronized(this){active=null;percent=result;}

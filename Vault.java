@@ -88,6 +88,39 @@ public final class Vault {
   }
   return out.toString();
  }
+ private File projectDir(String id)throws IOException{
+  if(transferring||id==null||!id.matches("work[0-9a-f-]*"))throw new IOException();
+  File d=new File(app.getFilesDir(),id);
+  if(!d.isDirectory()||!d.equals(d.getCanonicalFile()))throw new IOException();
+  return d;
+ }
+ @JavascriptInterface public synchronized boolean renameProject(String id,String title){
+  try{
+   File d=projectDir(id);
+   title=title.trim();if(title.isEmpty()||title.length()>56)return false;
+   for(String key:new String[]{"staging","job","draft","card"}){
+    File f=new File(d,key);if(!f.exists()&&!key.equals("card"))continue;
+    JSONObject data=f.exists()?new JSONObject(new String(Files.readAllBytes(f.toPath()),"UTF-8")):new JSONObject();
+    (key.equals("card")?data:data.getJSONObject("S")).put("name",title);
+    put(f,data.toString().getBytes("UTF-8"));
+   }
+   return true;
+  }catch(Exception e){return false;}
+ }
+ @JavascriptInterface public synchronized boolean deleteProject(String id){
+  try{
+   File d=projectDir(id);
+   if(!new File(d,"draft").exists()&&!new File(d,"job").exists()&&!new File(d,"staging").exists())return false;
+   File trash=new File(app.getFilesDir(),"deleted-"+UUID.randomUUID());
+   if(!d.renameTo(trash))return false;
+   SharedPreferences.Editor edit=prefs().edit();
+   for(String k:prefs().getAll().keySet())if(k.startsWith(id+":"))edit.remove(k);
+   if(id.equals(prefs().getString("active","work")))edit.remove("active").remove("openEditor");
+   edit.apply();
+   new Thread(()->{File[] files=trash.listFiles();if(files!=null)for(File f:files)f.delete();trash.delete();},"Lukris-cleanup").start();
+   return true;
+  }catch(Exception e){return false;}
+ }
  @JavascriptInterface public boolean selectProject(String name){
   if(transferring||!name.matches("work[0-9a-f-]*"))return false;
   File dir=new File(app.getFilesDir(),name);

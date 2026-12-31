@@ -26,35 +26,50 @@ Pyramid makeP(Image&& im){
 struct Pt{float x,y;double X=0,Z=0;int id=0;float score=0;};
 bool flow(const Pyramid&a,const Pyramid&b,const Pt&p,Pt&q,const Pt*seed=nullptr){
  float dx=seed?(seed->x-p.x)*.5f:0,dy=seed?(seed->y-p.y)*.5f:0;
- for(int l=seed?0:2;l>=0;l--){
+ for(int l=seed?0:(2);l>=0;l--){
   auto&I=a[l];auto&J=b[l];float x=p.x/(1<<l),y=p.y/(1<<l);dx*=2;dy*=2;
   auto safe=[&](float u,float v){return u>=6&&v>=6&&u<I.w-6&&v<I.h-6;};
   if(!safe(x,y)){if(!l)return false;continue;}
-  float patch[121],t[81],gx[81],gy[81],A=0,B=0,C=0;int n=0;
-  auto sample=[](const Image& im,float x,float y,float*dst,int r){
-   int i=x,j=y;float a=x-i,b=y-j;
-   for(int v=-r;v<=r;v++){
-    const float* u=&im.d[(j+v)*im.w+i-r];
-    for(int z=0;z<=2*r;z++)dst[z]=(1-b)*((1-a)*u[z]+a*u[z+1])+b*((1-a)*u[z+im.w]+a*u[z+im.w+1]);
-    dst+=2*r+1;
+  // Four adjacent pixels per SIMD lane group, with a scalar ninth column.
+  using Lane=float __attribute__((vector_size(16)));
+  auto load=[](const float*src){Lane v;__builtin_memcpy(&v,src,16);return v;};
+  auto sum=[](Lane q){return (q[0]+q[1])+(q[2]+q[3]);};
+  float patch[121],tail[9],tx[9],ty[9],A=0,B=0,C=0;
+  Lane t[18],gx[18],gy[18],aa{},bb{},cc{};
+  int ix=x,iy=y;float ax=x-ix,ay=y-iy;
+  for(int j=-5;j<=5;j++){
+   auto u=&I.d[(iy+j)*I.w+ix-5];
+   for(int n=0;n<11;n++)patch[(j+5)*11+n]=(1-ay)*((1-ax)*u[n]+ax*u[n+1])+ay*((1-ax)*u[n+I.w]+ax*u[n+I.w+1]);
+  }
+  for(int j=0;j<9;j++){
+   auto src=patch+12+11*j;
+   for(int k=0;k<2;k++,src+=4){
+    int n=2*j+k;t[n]=load(src);
+    Lane r=gx[n]=(load(src+1)-load(src-1))*.5f,s=gy[n]=(load(src+11)-load(src-11))*.5f;
+    aa+=r*r;bb+=r*s;cc+=s*s;
    }
-  };
-  sample(I,x,y,patch,5);
-  for(int j=1;j<=9;j++)for(int i=1;i<=9;i++,n++){
-   int k=j*11+i;t[n]=patch[k];
-   float r=gx[n]=(patch[k+1]-patch[k-1])*.5f,s=gy[n]=(patch[k+11]-patch[k-11])*.5f;
+   tail[j]=*src;float r=tx[j]=(src[1]-src[-1])*.5f,s=ty[j]=(src[11]-src[-11])*.5f;
    A+=r*r;B+=r*s;C+=s*s;
   }
+  A+=sum(aa);B+=sum(bb);C+=sum(cc);
   float det=A*C-B*B;if(det<1){if(!l)return false;continue;}
   for(int it=0;it<9;it++){
    float u=x+dx,v=y+dy;if(!safe(u,v)){if(!l)return false;break;}
-   float e=0,f=0,err=0;n=0;
-   float tmp[81];sample(J,u,v,tmp,4);
-   for(n=0;n<81;n++){
-    float z=t[n]-tmp[n];e+=z*gx[n];f+=z*gy[n];
+   int i=u,j=v;float a=u-i,b=v-j,e=0,f=0,err=0;
+   Lane ex{},ey{},errors{};
+   for(int row=0;row<9;row++){
+    auto src=&J.d[(j+row-4)*J.w+i-4];
+    for(int k=0;k<2;k++,src+=4){
+     int n=2*row+k;
+     Lane z=t[n]-((1-b)*((1-a)*load(src)+a*load(src+1))+b*((1-a)*load(src+J.w)+a*load(src+J.w+1)));
+     ex+=z*gx[n];ey+=z*gy[n];if(!l)errors+=z<0?-z:z;
+    }
+    float z=tail[row]-((1-b)*((1-a)*src[0]+a*src[1])+b*((1-a)*src[J.w]+a*src[J.w+1]));
+    e+=z*tx[row];f+=z*ty[row];err+=abs(z);
    }
+   e+=sum(ex);f+=sum(ey);
    float h=(C*e-B*f)/det,k=(A*f-B*e)/det;dx+=h;dy+=k;
-   if(h*h+k*k<.0001f||it==8){if(!l){for(int k=0;k<81;k++)err+=abs(t[k]-tmp[k]);if(err>81*20)return false;}break;}
+   if(h*h+k*k<.0001f||it==8){if(!l&&err+sum(errors)>81*20)return false;break;}
   }
  }q=p;q.x+=dx;q.y+=dy;return q.x>5&&q.y>5&&q.x<a[0].w-5&&q.y<a[0].h-5;
 }
@@ -68,7 +83,7 @@ struct Rot{
 };
 double median(vector<double> v){if(v.empty())return 0;auto p=v.begin()+v.size()/2;nth_element(v.begin(),p,v.end());return *p;}
 struct Tracker{
- int w,h,id=0;double F,hx,hy,h0,x0;bool extended=false;V v{},prev{};Pyramid last;vector<Pt> pts,far;
+ int w,h,id=0;double F,hx,hy,h0,x0;bool extended=false;V v{},prev{};Pyramid last;vector<Pt> pts,far,scene;
  Tracker(int w,int h,double x,double y):w(w),h(h),F(max(w,h)*.75),hx(x*w),hy(y*h){
   h0=hy;x0=hx;v[0]=atan((h*.5-hy)/F);v[1]=atan((hx-w*.5)/F);prev=v;
  }
@@ -85,13 +100,33 @@ struct Tracker{
   }
   sort(cand.begin(),cand.end(),[](Pt a,Pt b){return a.score>b.score;});
   Rot R(v);auto m=R.m;far.clear();
+  // Additional non-ground observations. Never use them in the road pose fit.
+  bool used[8][8]={};
+  for(auto p:scene)used[int(p.y*8/h)][int(p.x*8/w)]=true;
   for(auto p:cand){
+   if(scene.size()>=32)break;
+   if(p.y>h*.76||used[int(p.y*8/h)][int(p.x*8/w)])continue;
+   used[int(p.y*8/h)][int(p.x*8/w)]=true;
+   p.id=-(++id);scene.push_back(p);
+  }
+  // Only examine nearby occupied cells. Keep the original candidate ordering.
+  const int stride=w/10+3;
+  vector<int> head(stride*(h/10+3),-1),next;next.reserve(330);
+  auto cell=[&](Pt p){return (1+int(p.y)/10)*stride+1+int(p.x)/10;};
+  auto insert=[&](Pt p){int c=cell(p);next.push_back(head[c]);head[c]=int(next.size())-1;};
+  for(auto p:pts)insert(p);
+  for(auto p:cand){
+   if(far.size()==32&&pts.size()>=330)break;
    if(far.size()<32&&abs(p.x-hx)<w*.24&&abs(p.y-hy)<h*.065)far.push_back(p);
    if(pts.size()>=330||p.y<hy+h*(extended?.11:.075))continue;
-   bool ok=true;for(auto q:pts)if(abs(p.x-q.x)<10&&abs(p.y-q.y)<10){ok=false;break;}if(!ok)continue;
+   bool ok=true;
+   for(int y=-1;y<=1&&ok;y++)for(int x=-1;x<=1&&ok;x++)
+    for(int j=head[cell(p)+y*stride+x];j>=0;j=next[j])
+     if(abs(p.x-pts[j].x)<10&&abs(p.y-pts[j].y)<10){ok=false;break;}
+   if(!ok)continue;
    double a=(p.x-w*.5)/F,b=(p.y-h*.5)/F,D=a*m[1]+b*m[4]+m[7],r=(1.5-v[4])/D;
    if(!(r>0&&r<16))continue;
-   p.X=v[3]+r*(a*m[0]+b*m[3]+m[6]);p.Z=v[5]+r*(a*m[2]+b*m[5]+m[8]);p.id=++id;pts.push_back(p);
+   p.X=v[3]+r*(a*m[0]+b*m[3]+m[6]);p.Z=v[5]+r*(a*m[2]+b*m[5]+m[8]);p.id=++id;insert(p);pts.push_back(p);
   }
  }
  array<double,2> residual(const Pt&p,const V&u,const Rot&R){
@@ -101,11 +136,20 @@ struct Tracker{
  void fit(V prior){
   double sigma[]={.035,.035,.025,.16,.14,.22};if(extended){sigma[0]=.003;sigma[1]=.005;sigma[2]=.004;sigma[4]=.004;}
   for(int it=0;it<6;it++){
-   double H[6][7]={};Rot R(v);vector<Rot> rs;rs.reserve(6);V test[6];
-   for(int i=0;i<6;i++){test[i]=v;test[i][i]+=1e-6;rs.emplace_back(test[i]);}
+   double H[6][7]={};Rot R(v);vector<Rot> rs;rs.reserve(3);V test[3];
+   for(int i=0;i<3;i++){test[i]=v;test[i][i]+=1e-6;rs.emplace_back(test[i]);}
    for(auto&p:pts){
     auto r=residual(p,v,R);double wt=1/(1+(r[0]*r[0]+r[1]*r[1])/6.25),J[6][2];
-    for(int i=0;i<6;i++){auto z=residual(p,test[i],rs[i]);for(int d=0;d<2;d++)J[i][d]=(z[d]-r[d])*1e6;}
+    for(int i=0;i<3;i++){auto z=residual(p,test[i],rs[i]);for(int d=0;d<2;d++)J[i][d]=(z[d]-r[d])*1e6;}
+    // Analytic camera translation Jacobian.
+    auto m=R.m;
+    double depth=m[6]*(p.X-v[3])+m[7]*(1.5-v[4])+m[8]*(p.Z-v[5]);
+    double inv=1/max(.1,depth);
+    for(int i=0;i<3;i++){
+     double dz=depth>.1?m[6+i]:0;
+     J[i+3][0]=inv*((p.x+r[0]-w*.5)*dz-F*m[i]);
+     J[i+3][1]=inv*((p.y+r[1]-h*.5)*dz-F*m[3+i]);
+    }
     for(int i=0;i<6;i++){
      for(int j=i;j<6;j++)H[i][j]+=wt*(J[i][0]*J[j][0]+J[i][1]*J[j][1]);
      H[i][6]-=wt*(J[i][0]*r[0]+J[i][1]*r[1]);
@@ -117,23 +161,26 @@ struct Tracker{
     double t=H[i][i];for(int j=i;j<7;j++)H[i][j]/=t;
     for(int k=0;k<6;k++)if(i!=k){double z=H[k][i];for(int j=i;j<7;j++)H[k][j]-=z*H[i][j];}
    }
-   double mag=0;for(int i=0;i<6;i++){double z=clamp(H[i][6],-.12,.12);v[i]+=z;mag+=z*z;}if(mag<1e-10)break;
+   double mag=0;for(int i=0;i<6;i++){double z=clamp(H[i][6],-.12,.12);v[i]+=z;mag+=z*z;}if(mag<1e-9)break;
   }
  }
  vector<float> run(Image&& img,int frame,bool save){
-  Pyramid now=makeP(move(img));double error=0;int good=0;
+  vector<Pt> movedFar;movedFar.reserve(far.size());Pyramid now=makeP(move(img));double error=0;int good=0;
   if(!last.empty()){
    vector<double> dx,dy;Pt q{},r{};
-   for(auto&p:far)if(flow(last,now,p,q)){dx.push_back(q.x-p.x);dy.push_back(q.y-p.y);}
+   for(auto&p:far)if(flow(last,now,p,q)){movedFar.push_back(q);dx.push_back(q.x-p.x);dy.push_back(q.y-p.y);}
    if(dx.size()>6&&!extended){hx+=median(dx);hy+=median(dy);}else if(dx.size()>6){hx=x0+.92*(hx-x0)+median(dx);hy=h0+.92*(hy-h0)+median(dy);}
    vector<Pt> keep;keep.reserve(pts.size());
    for(auto&p:pts)if(flow(last,now,p,q)&&flow(now,last,q,r,&p)&&hypot(r.x-p.x,r.y-p.y)<.55)keep.push_back(q);
    pts.swap(keep);
+   size_t n=0;
+   for(auto p:scene)if(flow(last,now,p,q))scene[n++]=q;
+   scene.resize(n);
    if(pts.size()>=10){
     V old=v,prior={atan((h*.5-hy)/F),atan((hx-w*.5)/F),extended?0:v[2],2*v[3]-prev[3],0,2*v[5]-prev[5]};
     fit(prior);Rot R(v);vector<double> e;e.reserve(pts.size());
     for(auto&p:pts){auto z=residual(p,v,R);e.push_back(hypot(z[0],z[1]));}
-    double lim=max(1.45,2.4*median(e));keep.clear();
+    double lim=clamp(2.4*median(e),1.45,8.0);keep.clear();
     for(size_t j=0;j<pts.size();j++)if(e[j]<=lim)keep.push_back(pts[j]);
     pts.swap(keep);good=pts.size();if(good>=8)fit(prior);else v=old;prev=old;
     R=Rot(v);e.clear();for(auto&p:pts){auto z=residual(p,v,R);e.push_back(hypot(z[0],z[1]));}error=median(e);
@@ -153,10 +200,11 @@ struct Tracker{
    }
    pts.swap(retained);far.clear();
   }
-  if(pts.size()<264||far.empty())fill(now[0]);else{vector<Pt> tmp;Pt q{};for(auto&p:far)if(flow(last,now,p,q))tmp.push_back(q);far.swap(tmp);}
+  if(pts.size()<264||far.empty())fill(now[0]);else far.swap(movedFar);
   last=move(now);vector<float> result;result.reserve(9+(save?5*pts.size():0));result.insert(result.end(),{(float)frame,(float)error,(float)good});
   for(double z:v)result.push_back(z);
   if(save)for(auto&p:pts)result.insert(result.end(),{(float)p.X,(float)p.Z,(float)p.id,p.x,p.y});
+  if(save)for(auto&p:scene)result.insert(result.end(),{0.f,0.f,(float)p.id,p.x,p.y});
   return result;
  }
 };
@@ -165,10 +213,10 @@ struct Tracker{
 vector<uint8_t> saveTrack(const Tracker&t){
  vector<uint8_t>b;b.reserve(160+32*(t.pts.size()+t.far.size()));
  auto add=[&](auto a){auto p=(uint8_t*)&a;b.insert(b.end(),p,p+sizeof a);};
- add(6001);add(t.w);add(t.h);add(t.id);add(t.hx);add(t.hy);
+ add(7301);add(t.w);add(t.h);add(t.id);add(t.hx);add(t.hy);
  for(double x:t.v)add(x);
  for(double x:t.prev)add(x);
- for(auto list:{&t.pts,&t.far}){
+ for(auto list:{&t.pts,&t.far,&t.scene}){
   add((int)list->size());
   for(auto p:*list){add(p.x);add(p.y);add(p.X);add(p.Z);add(p.id);add(p.score);}
  }
@@ -182,10 +230,11 @@ bool loadTrack(Tracker&t,const vector<uint8_t>&b){
  };
  Tracker a=t;
  int ver,w,h;
- if(!read(ver)||ver!=6001||!read(w)||w!=t.w||!read(h)||h!=t.h||!read(a.id)||a.id<0||a.id>1000000000||!read(a.hx)||!read(a.hy))return false;
+ if(!read(ver)||(ver!=6001&&ver!=7301)||!read(w)||w!=t.w||!read(h)||h!=t.h||!read(a.id)||a.id<0||a.id>1000000000||!read(a.hx)||!read(a.hy))return false;
  for(auto&v:a.v)if(!read(v))return false;
  for(auto&v:a.prev)if(!read(v))return false;
- for(auto list:{&a.pts,&a.far}){
+ for(auto list:{&a.pts,&a.far,&a.scene}){
+  if(list==&a.scene&&ver==6001)break;
   int n;if(!read(n)||n<0||n>330)return false;
   list->resize(n);
   for(auto&p:*list)if(!read(p.x)||!read(p.y)||!read(p.X)||!read(p.Z)||!read(p.id)||!read(p.score)||p.x<0||p.y<0||p.x>=w||p.y>=h)return false;
@@ -196,7 +245,7 @@ bool loadTrack(Tracker&t,const vector<uint8_t>&b){
 
 #ifndef __ANDROID__
 int main(){Tracker t(360,640,.61,.33);t.extended=true;vector<uint8_t>d(360*640);
- for(int i=0;fread(d.data(),1,d.size(),stdin)==d.size();i++){if(i%2&&i!=477)continue;Image a(360,640);copy(d.begin(),d.end(),a.d.begin());auto o=t.run(move(a),i,true);int n=o.size();fwrite(&n,4,1,stdout);fwrite(o.data(),4,n,stdout);}
+ for(int i=0;fread(d.data(),1,d.size(),stdin)==d.size();i++){if(i%2&&i!=477)continue;Image a(360,640);copy(d.begin(),d.end(),a.d.begin());auto o=t.run(move(a),i,true);int n=o.size();fwrite(&n,4,1,stdout);fwrite(o.data(),4,n,stdout);}return 0;
 }
 #endif
 #ifdef __ANDROID__

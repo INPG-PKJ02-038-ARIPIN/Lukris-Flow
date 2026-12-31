@@ -30,6 +30,7 @@ struct Mesh{
  int cols,rows,w,h,pass=0,count=0;
  float sigma;Mat prev,grid,path,total,mx,my;
  vector<float> times;
+ vector<Mat> previousPyramid;Mat baseMap;
  Mesh(int W,int H,double fps):cols(H>=W?9:15),rows(H>=W?15:9),sigma(22*fps/30){
   double s=min(1.,720./min(W,H));w=round(W*s);h=round(H*s);
   if(w<16||h<16||w>8192||h>8192)throw runtime_error("size");
@@ -37,11 +38,12 @@ struct Mesh{
   for(int y=0;y<rows;y++)for(int x=0;x<cols;x++)grid.at<Point2f>(y,x)={float(x)*(w-1)/(cols-1),float(y)*(h-1)/(rows-1)};
   mx.create(h,w,CV_32F);my.create(h,w,CV_32F);
   for(int y=0;y<h;y++)for(int x=0;x<w;x++){mx.at<float>(y,x)=(x-w*.5f)/1.18f+w*.5f;my.at<float>(y,x)=(y-h*.5f)/1.18f+h*.5f;}
+  Mat maps[]={mx,my};merge(maps,2,baseMap);
  }
  Mat warp(const Mat& g,int frame){
   Mat field,d,output;resize(total.row(frame).reshape(2,rows),field,g.size(),0,0,INTER_CUBIC);
   remap(field,d,mx,my,INTER_LINEAR,BORDER_REPLICATE);
-  Mat maps[]={mx,my},base;merge(maps,2,base);base-=d;
+  Mat base=baseMap-d;
   remap(g,output,base,noArray(),INTER_CUBIC,BORDER_REFLECT);return output;
  }
  Mat motion(const Mat& g){
@@ -53,23 +55,33 @@ struct Mesh{
    goodFeaturesToTrack(prev(Rect(x,y,sx,sy)),pts,30,.01,8);
    for(auto a:pts)p.push_back(a+Point2f(x,y));
   }
-  if(p.size()<8)return zero;
+  if(p.size()<8){previousPyramid.clear();return zero;}
   vector<uchar> ok,back;vector<float> err;
-  calcOpticalFlowPyrLK(prev,g,p,q,ok,err,Size(21,21),3);
-  calcOpticalFlowPyrLK(g,prev,q,b,back,err,Size(21,21),3);
+  // Reuse gradients in both directions and retain this frame for the next pair.
+  vector<Mat> current;
+  if(previousPyramid.empty())buildOpticalFlowPyramid(prev,previousPyramid,Size(21,21),3);
+  buildOpticalFlowPyramid(g,current,Size(21,21),3);
+  calcOpticalFlowPyrLK(previousPyramid,current,p,q,ok,err,Size(21,21),3);
+  b=p; // Verify the round trip near the known source point.
+  calcOpticalFlowPyrLK(current,previousPyramid,q,b,back,err,Size(21,21),1,TermCriteria(TermCriteria::COUNT|TermCriteria::EPS,20,.01),OPTFLOW_USE_INITIAL_FLOW);
+  previousPyramid.swap(current);
   vector<Point2f> a,z,pr;
   for(size_t j=0;j<p.size();j++)if(ok[j]&&back[j]&&norm(b[j]-p[j])<.6){a.push_back(p[j]);z.push_back(q[j]);}
   if(a.size()<8)return zero;
   Mat hom=findHomography(a,z,RANSAC,3.);
-  if(hom.empty())return zero;
+  if(hom.empty()||!checkRange(hom))return zero;
   perspectiveTransform(a,pr,hom);
   Mat base,local=zero.clone();perspectiveTransform(grid,base,hom);base-=grid;
-  vector<pair<float,int>> near;vector<float> u,v;
+  vector<int> inliers;
+  for(int j=0;j<int(a.size());j++)if(norm(z[j]-pr[j])<6)inliers.push_back(j);
+  // A poorly supported perspective fit can bend the entire picture on a cut.
+  if(inliers.size()<8||inliers.size()*4<a.size())return zero;
+  vector<pair<float,int>> near;vector<float> u,v;near.reserve(inliers.size());
   for(int i=0;i<rows*cols;i++){
    Point2f orig=grid.ptr<Point2f>()[i],&delta=base.ptr<Point2f>()[i];
    if(!(norm(delta)<max(w,h)*.4))return zero;
    near.clear();
-   for(int j=0;j<int(a.size());j++)if(norm(z[j]-pr[j])<6){
+   for(int j:inliers){
     Point2f r=a[j]-orig;float d=r.dot(r);if(d<260*260)near.emplace_back(d,j);
    }
    if(near.size()<6)continue;
@@ -91,7 +103,7 @@ struct Mesh{
   if(count<3||(pass&&count!=total.rows))throw runtime_error("incomplete");
   Mat corr=smooth(path,sigma,pass?.5:.6);
   if(pass)total+=corr/1.18f;else total=corr;
-  pass++;prev.release();path.release();count=0;
+  pass++;previousPyramid.clear();prev.release();path.release();count=0;
  }
  void write(const string& dest,int rotation){
   ofstream f(dest,ios::binary);int header[]={cols,rows,total.rows,rotation};

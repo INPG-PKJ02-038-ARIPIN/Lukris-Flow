@@ -1,8 +1,20 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 7.1](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v7.1/releases/Lukris-Flow-7.1.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 7.3](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v7.3/releases/Lukris-Flow-7.3.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 7.3
+
+1. Pilih video di timeline dan buka **Kamera 3D → Lacak**. Geser titik hilang ke arah ujung jalan, lalu pilih **Track camera**. Untuk mendapat titik lingkungan pada proyek versi lama, lakukan pelacakan ulang.
+2. **Camera** menampilkan pandangan video. Ketuk jalan, titik jingga, atau bidang tegak yang terdeteksi. Tambah teks, solid atau null. Pilih **Tempel** untuk mengganti titik acuan atau **Lepas** untuk memindahkan objek di kedalaman tetap. Seret satu jari untuk posisi, cubit untuk skala, dan putar dua jari untuk rotasi. Atribut menyediakan posisi dan rotasi XYZ.
+3. **Scene** menampilkan jalur kamera dan bidang video bersama titik jalan toska dan hasil triangulasi jingga. Seret untuk orbit, geser dua jari untuk pan, cubit untuk zoom, atau ketuk ganda pada titik untuk fokus. Perubahan sudut pengamat tidak masuk ke ekspor.
+4. **Rec manual** membuka kamera komposisi. Tekan Rekam untuk merekam gerakan sebagai keyframe. Kamera manual bekerja pada komposit video dan layer. Area di belakang objek yang tidak terlihat pada rekaman asli tidak direkonstruksi.
+5. **Oklusi** bersifat opsional untuk objek tracking. Bidang tegak yang lebih dekat dapat menutupi bagian objek. Uji dulu sebelum ekspor karena bidang ini merupakan perkiraan geometris. Tidak ada segmentasi otomatis orang atau kendaraan.
+
+Tracker C++ memakai operasi SIMD dan pemodelan jalan datar. Pengamatan tambahan dari bagian atas dan samping frame memakai ID negatif. Editor menghitung kedalaman dengan triangulasi beberapa frame dan menyaring hasil dengan galat proyeksi. Data observasi disimpan bersama proyek. Saat dibuka ulang, peta dibentuk dari observasi tersebut tanpa memindai video kembali. Hasil paling baik pada video yang bergerak maju dengan tekstur jelas. Pan murni, gerak objek, dan parallax yang kecil membatasi akurasi. Ini belum merupakan rekonstruksi padat atau bundle adjustment global.
+
+Versi ini juga membawa fitur 7.2 untuk mengelola proyek, menyimpan hasil stabilizer, membatalkan antrean, mengatur nilai dengan penggaris serta mengedit keyframe dan gaya teks.
 
 ## Android 7.1
 

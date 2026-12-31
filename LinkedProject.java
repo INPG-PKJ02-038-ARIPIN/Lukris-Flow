@@ -22,7 +22,7 @@ final class LinkedProject {
      k.remove("stab");k.remove("waitMesh");k.put("rebuildStab",true);
     }
    }
-   p.put("assets",keep);
+   p.remove("stableBank");p.put("assets",keep);
    byte[] draft=p.toString().getBytes("UTF-8");
    if(draft.length>12000000)throw new IOException();
    return draft;
