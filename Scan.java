@@ -8,6 +8,26 @@ import java.util.concurrent.*;
 import java.nio.ByteBuffer;
 import java.util.*;
 public final class Scan {
+ // Pack RGB+1 into an exactly representable float in each scene record.
+ // Ground records retain their original world coordinates.
+ static void sampleColors(Image image,Rect crop,int rot,int w,int h,byte[] bytes){
+  Image.Plane[] planes=image.getPlanes();
+  if(planes.length<3)return;
+  ByteBuffer u=planes[1].getBuffer(),v=planes[2].getBuffer();
+  java.nio.FloatBuffer row=ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
+  for(int j=row.limit()-5;j>=9&&row.get(j+2)<0;j-=5){
+   float a=row.get(j+3)/w,b=row.get(j+4)/h;
+   int x=(crop.left+(int)((rot==90?b:rot==180?1-a:rot==270?1-b:a)*crop.width()))/2;
+   int y=(crop.top+(int)((rot==90?1-a:rot==180?1-b:rot==270?a:b)*crop.height()))/2;
+   int i=u.position()+y*planes[1].getRowStride()+x*planes[1].getPixelStride();
+   int k=v.position()+y*planes[2].getRowStride()+x*planes[2].getPixelStride();
+   if(i<0||k<0||i>=u.limit()||k>=v.limit())continue;
+   int cb=(u.get(i)&255)-128,cr=(v.get(k)&255)-128,luma=298*((int)row.get(j+1)-16)+128;
+   int rgb=(channel(luma+409*cr)<<16)|(channel(luma-100*cb-208*cr)<<8)|channel(luma+516*cb);
+   row.put(j,rgb+1);
+  }
+ }
+ static int channel(int value){return Math.min(255,Math.max(0,value>>8));}
  Vault vault;
  static native byte[] snapshot(long ptr);
  static native boolean restore(long ptr,byte[] data);
@@ -81,6 +101,7 @@ public final class Scan {
         if(data==null)throw new IllegalStateException();
         if(thread!=Thread.currentThread())return;
         if(warm){warm=false;progress=System.nanoTime();continue;}
+        if(data.length>36)sampleColors(image,r,rot,w,h,data);
         try{journal.save(time,first,info.presentationTimeUs,data,snapshot(ptr));}catch(java.io.IOException io){queue.put("disk");return;}
         queue.put(android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));samples++;last=time;savedUs=info.presentationTimeUs;
        }

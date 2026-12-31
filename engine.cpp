@@ -26,7 +26,7 @@ Pyramid makeP(Image&& im){
 struct Pt{float x,y;double X=0,Z=0;int id=0;float score=0;};
 bool flow(const Pyramid&a,const Pyramid&b,const Pt&p,Pt&q,const Pt*seed=nullptr){
  float dx=seed?(seed->x-p.x)*.5f:0,dy=seed?(seed->y-p.y)*.5f:0;
- for(int l=seed?0:(2);l>=0;l--){
+ for(int l=seed?0:2;l>=0;l--){
   auto&I=a[l];auto&J=b[l];float x=p.x/(1<<l),y=p.y/(1<<l);dx*=2;dy*=2;
   auto safe=[&](float u,float v){return u>=6&&v>=6&&u<I.w-6&&v<I.h-6;};
   if(!safe(x,y)){if(!l)return false;continue;}
@@ -101,12 +101,12 @@ struct Tracker{
   sort(cand.begin(),cand.end(),[](Pt a,Pt b){return a.score>b.score;});
   Rot R(v);auto m=R.m;far.clear();
   // Additional non-ground observations. Never use them in the road pose fit.
-  bool used[8][8]={};
-  for(auto p:scene)used[int(p.y*8/h)][int(p.x*8/w)]=true;
+  bool used[10][10]={};
+  for(auto p:scene)used[int(p.y*10/h)][int(p.x*10/w)]=true;
   for(auto p:cand){
-   if(scene.size()>=32)break;
-   if(p.y>h*.76||used[int(p.y*8/h)][int(p.x*8/w)])continue;
-   used[int(p.y*8/h)][int(p.x*8/w)]=true;
+   if(scene.size()>=60)break;
+   if(p.y>h*.83||used[int(p.y*10/h)][int(p.x*10/w)])continue;
+   used[int(p.y*10/h)][int(p.x*10/w)]=true;
    p.id=-(++id);scene.push_back(p);
   }
   // Only examine nearby occupied cells. Keep the original candidate ordering.
@@ -174,7 +174,13 @@ struct Tracker{
    for(auto&p:pts)if(flow(last,now,p,q)&&flow(now,last,q,r,&p)&&hypot(r.x-p.x,r.y-p.y)<.55)keep.push_back(q);
    pts.swap(keep);
    size_t n=0;
-   for(auto p:scene)if(flow(last,now,p,q))scene[n++]=q;
+   // Predict with previous displacement. Only restart the pyramid on loss.
+   for(auto p:scene){
+    Pt seed=p;seed.x+=p.X;seed.y+=p.Z;
+    if(flow(last,now,p,q,&seed)||flow(last,now,p,q)){
+     q.X=q.x-p.x;q.Z=q.y-p.y;scene[n++]=q;
+    }
+   }
    scene.resize(n);
    if(pts.size()>=10){
     V old=v,prior={atan((h*.5-hy)/F),atan((hx-w*.5)/F),extended?0:v[2],2*v[3]-prev[3],0,2*v[5]-prev[5]};
@@ -201,10 +207,13 @@ struct Tracker{
    pts.swap(retained);far.clear();
   }
   if(pts.size()<264||far.empty())fill(now[0]);else far.swap(movedFar);
-  last=move(now);vector<float> result;result.reserve(9+(save?5*pts.size():0));result.insert(result.end(),{(float)frame,(float)error,(float)good});
+  last=move(now);vector<float> result;result.reserve(9+(save?5*(pts.size()+scene.size()):0));result.insert(result.end(),{(float)frame,(float)error,(float)good});
   for(double z:v)result.push_back(z);
   if(save)for(auto&p:pts)result.insert(result.end(),{(float)p.X,(float)p.Z,(float)p.id,p.x,p.y});
-  if(save)for(auto&p:scene)result.insert(result.end(),{0.f,0.f,(float)p.id,p.x,p.y});
+  if(save)for(auto&p:scene){
+   float y=last[0].at(p.x,p.y);
+   result.insert(result.end(),{0.f,y,(float)p.id,p.x,p.y});
+  }
   return result;
  }
 };
@@ -267,14 +276,24 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_studio_lukris_camera_Scan_step(JNIE
  auto t=reinterpret_cast<Tracker*>(addr);auto d=(uint8_t*)e->GetDirectBufferAddress(buffer);
  if(!d||left<0||top<0||row<=0||pixel<=0||W<1||H<1||int64_t(top+H-1)*row+int64_t(left+W-1)*pixel>=e->GetDirectBufferCapacity(buffer))return nullptr;
  Image img(t->w,t->h);d+=top*row+left*pixel;
- for(int y=0;y<t->h;y++)for(int x=0;x<t->w;x++){
-  int sum=0;
-  for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-   float a=(x+.25f+.5f*i)/t->w,b=(y+.25f+.5f*j)/t->h;
-   float u=rot==90?b:rot==180?1-a:rot==270?1-b:a,v=rot==90?1-a:rot==180?1-b:rot==270?a:b;
-   sum+=d[min(H-1,int(v*H))*row+min(W-1,int(u*W))*pixel];
+ // Separable lookup keeps division and rotation out of the pixel loop.
+ const bool swapAxes=rot==90||rot==270;
+ auto axis=[](int n,int m,int stride,bool flip){
+  vector<int> pos(n*2);
+  for(int j=0;j<2*n;j++){
+   int v=flip?2*n-1-j:j;
+   pos[j]=int((2LL*v+1)*m/(4LL*n))*stride;
   }
-  img.d[y*t->w+x]=sum*.25f;
+  return pos;
+ };
+ auto xs=axis(t->w,swapAxes?H:W,swapAxes?row:pixel,rot==90||rot==180);
+ auto ys=axis(t->h,swapAxes?W:H,swapAxes?pixel:row,rot==180||rot==270);
+ for(int y=0;y<t->h;y++){
+  const auto a=d+ys[y*2],b=d+ys[y*2+1];
+  for(int x=0;x<t->w;x++){
+   int i=xs[2*x],j=xs[2*x+1];
+   img.d[y*t->w+x]=(a[i]+a[j]+b[i]+b[j])*.25f;
+  }
  }
  if(time<0){t->last=makeP(move(img));return e->NewByteArray(0);}
  auto o=t->run(move(img),time,save);auto a=e->NewByteArray(o.size()*4);

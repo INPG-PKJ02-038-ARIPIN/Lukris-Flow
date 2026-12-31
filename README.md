@@ -1,8 +1,32 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 7.3](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v7.3/releases/Lukris-Flow-7.3.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 7.4](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v7.4/releases/Lukris-Flow-7.4.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 7.4
+
+Pilih klip di timeline, buka **Kamera 3D → Lacak**, atur titik hilang dan tekan **Track camera**. Proyek yang sudah dilacak tetap bisa dibuka. Lakukan pelacakan ulang bila ingin mendapatkan warna titik lingkungan dari video.
+
+- **Camera** menampilkan hasil proyeksi. Ketuk titik atau permukaan untuk menambahkan objek. Seret sumbu pada objek atau penggaris di kiri, kanan dan bawah player. Tombol **XYZ** beralih antara posisi dan rotasi.
+- **Chain · Layer** menampilkan layer visual yang aktif pada posisi playhead. Pilih satu atau lebih, tekan **Tempel**, lalu ketuk permukaan di video. Pilih kembali lewat panel yang sama dan tekan **Lepas** untuk membatalkan ikatan. Posisi asli di timeline tetap tersimpan. Video lain di Media bisa dipilih sebagai overlay visual tanpa suara. Untuk memindah sumber partikel, aktifkan efek partikel sebelum membuka Chain.
+- **Scene** menampilkan titik jalan berwarna toska dan titik lingkungan dengan warna sampel video. Garis jingga menandai bidang hasil estimasi. Bidang bisa miring. Titik dengan paralaks kecil atau galat proyeksi besar disaring.
+- **Rec manual** menggunakan geometri tracking untuk menempatkan objek di depan bidang video. Tekan **Titik** untuk menyembunyikan panduan. Rekam gerakan kamera untuk membuat keyframe. Titik panduan dan penggaris tidak ikut diekspor.
+- **Oklusi** aktif untuk objek baru. Kedalaman bidang dan beberapa titik bertetangga dipakai untuk memperkirakan bagian yang tertutup. Matikan oklusi pada atribut teks jika muncul potongan yang salah. Hasilnya belum setara dengan segmentasi orang atau kendaraan per piksel.
+
+Data kamera masih memakai bidang jalan sebagai acuan skala. Penyempurnaan arah kamera dan kedalaman dilakukan dengan batas koreksi kecil. Belum ada loop closure global, kalibrasi lensa otomatis, atau rekonstruksi bagian yang tersembunyi. Objek 3D yang diikat pada mode komposisi 2D dirender ke tekstur transparan. Rec manual mempertahankan geometri model.
+
+### Uji 7.4 di Linux
+
+Jalankan dari akar repo dengan video potret dan frame luma 360 × 640. Program benchmark memakai titik hilang untuk klip uji Langkah (478 frame) dan Pagi (2.402 frame).
+
+```sh
+g++ -O3 -std=c++17 tests/bench73.cpp -o /tmp/bench74
+/tmp/bench74 478 < /tmp/langkah.gray > /tmp/langkah.bin
+python tests/scene74.py /tmp/langkah.mp4 /tmp/langkah.bin
+```
+
+Uji UI memakai Chromium, Playwright, dan paket tracker C++ melalui simulasi penghubung Android. Pengukuran waktu pada perangkat Android perlu dilakukan terpisah.
 
 ## Android 7.3
 

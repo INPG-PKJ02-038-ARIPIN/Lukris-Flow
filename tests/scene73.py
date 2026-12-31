@@ -51,7 +51,10 @@ with sync_playwright() as pw:
     page.mouse.click(box['x']+.5*box['width'],box['y']+.76*box['height'])
     click('[data-a="text"]')
     assert js(cam+'.layers.length')==1
-    click('#occ73')
+    assert js(cam+".layers[0].occlude")
+    click("#occ73")
+    assert not js(cam+".layers[0].occlude")
+    click("#occ73")
     assert js(cam+'.layers[0].occlude')
     click('#detach73')
     assert not js(cam+'.layers[0].onGround')
