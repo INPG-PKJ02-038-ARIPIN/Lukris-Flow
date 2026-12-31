@@ -1,0 +1,234 @@
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <vector>
+#include <cstdio>
+#include <cstdint>
+using namespace std;
+struct Image{
+ int w,h;vector<float>d;
+ Image(int w,int h):w(w),h(h),d(w*h){}
+ float at(float x,float y)const{
+  int i=x,j=y;float a=x-i,b=y-j;const float*p=&d[j*w+i];
+  return (1-b)*(p[0]+a*(p[1]-p[0]))+b*(p[w]+a*(p[w+1]-p[w]));
+ }
+};
+using Pyramid=vector<Image>;
+Pyramid makeP(Image&& im){
+ Pyramid p;p.reserve(3);p.push_back(move(im));
+ for(int l=1;l<3;l++){
+  auto&a=p.back();p.emplace_back(a.w/2,a.h/2);auto&b=p.back();
+  for(int y=0;y<b.h;y++)for(int x=0;x<b.w;x++){
+   int j=2*y*a.w+2*x;b.d[y*b.w+x]=(a.d[j]+a.d[j+1]+a.d[j+a.w]+a.d[j+a.w+1])*.25f;
+  }
+ }return p;
+}
+struct Pt{float x,y;double X=0,Z=0;int id=0;float score=0;};
+bool flow(const Pyramid&a,const Pyramid&b,const Pt&p,Pt&q,const Pt*seed=nullptr){
+ float dx=seed?(seed->x-p.x)*.5f:0,dy=seed?(seed->y-p.y)*.5f:0;
+ for(int l=seed?0:2;l>=0;l--){
+  auto&I=a[l];auto&J=b[l];float x=p.x/(1<<l),y=p.y/(1<<l);dx*=2;dy*=2;
+  auto safe=[&](float u,float v){return u>=6&&v>=6&&u<I.w-6&&v<I.h-6;};
+  if(!safe(x,y)){if(!l)return false;continue;}
+  float patch[121],t[81],gx[81],gy[81],A=0,B=0,C=0;int n=0;
+  auto sample=[](const Image& im,float x,float y,float*dst,int r){
+   int i=x,j=y;float a=x-i,b=y-j;
+   for(int v=-r;v<=r;v++){
+    const float* u=&im.d[(j+v)*im.w+i-r];
+    for(int z=0;z<=2*r;z++)dst[z]=(1-b)*((1-a)*u[z]+a*u[z+1])+b*((1-a)*u[z+im.w]+a*u[z+im.w+1]);
+    dst+=2*r+1;
+   }
+  };
+  sample(I,x,y,patch,5);
+  for(int j=1;j<=9;j++)for(int i=1;i<=9;i++,n++){
+   int k=j*11+i;t[n]=patch[k];
+   float r=gx[n]=(patch[k+1]-patch[k-1])*.5f,s=gy[n]=(patch[k+11]-patch[k-11])*.5f;
+   A+=r*r;B+=r*s;C+=s*s;
+  }
+  float det=A*C-B*B;if(det<1){if(!l)return false;continue;}
+  for(int it=0;it<9;it++){
+   float u=x+dx,v=y+dy;if(!safe(u,v)){if(!l)return false;break;}
+   float e=0,f=0,err=0;n=0;
+   float tmp[81];sample(J,u,v,tmp,4);
+   for(n=0;n<81;n++){
+    float z=t[n]-tmp[n];e+=z*gx[n];f+=z*gy[n];
+   }
+   float h=(C*e-B*f)/det,k=(A*f-B*e)/det;dx+=h;dy+=k;
+   if(h*h+k*k<.0001f||it==8){if(!l){for(int k=0;k<81;k++)err+=abs(t[k]-tmp[k]);if(err>81*20)return false;}break;}
+  }
+ }q=p;q.x+=dx;q.y+=dy;return q.x>5&&q.y>5&&q.x<a[0].w-5&&q.y<a[0].h-5;
+}
+using V=array<double,6>;
+struct Rot{
+ double m[9];
+ Rot(V v){
+  double x=v[0],y=v[1],z=v[2],r=sqrt(x*x+y*y+z*z),c=cos(r),s=r<1e-9?1:sin(r)/r,k=r<1e-9?.5:(1-c)/(r*r);
+  double a[]={c+x*x*k,x*y*k-z*s,x*z*k+y*s,y*x*k+z*s,c+y*y*k,y*z*k-x*s,z*x*k-y*s,z*y*k+x*s,c+z*z*k};copy(a,a+9,m);
+ }
+};
+double median(vector<double> v){if(v.empty())return 0;auto p=v.begin()+v.size()/2;nth_element(v.begin(),p,v.end());return *p;}
+struct Tracker{
+ int w,h,id=0;double F,hx,hy,h0,x0;bool extended=false;V v{},prev{};Pyramid last;vector<Pt> pts,far;
+ Tracker(int w,int h,double x,double y):w(w),h(h),F(max(w,h)*.75),hx(x*w),hy(y*h){
+  h0=hy;x0=hx;v[0]=atan((h*.5-hy)/F);v[1]=atan((hx-w*.5)/F);prev=v;
+ }
+ void fill(const Image&I){
+  vector<Pt> cand;cand.reserve((w/12+1)*(h/12+1));auto&d=I.d;
+  for(int y=6;y<h-6;y+=12)for(int x=6;x<w-6;x+=12){
+   Pt best{};for(int j=y;j<min(y+12,h-6);j+=2)for(int i=x;i<min(x+12,w-6);i+=2){
+    float a=0,b=0,c=0;
+    for(int t=-1;t<=1;t++)for(int u=-1;u<=1;u++){
+     int m=(j+t)*w+i+u;float r=d[m+1]-d[m-1],s=d[m+w]-d[m-w];a+=r*r;b+=r*s;c+=s*s;
+    }
+    float f=(a*c-b*b)/(a+c+1);if(f>best.score){best.x=i;best.y=j;best.score=f;}
+   }if(best.score>110)cand.push_back(best);
+  }
+  sort(cand.begin(),cand.end(),[](Pt a,Pt b){return a.score>b.score;});
+  Rot R(v);auto m=R.m;far.clear();
+  for(auto p:cand){
+   if(far.size()<32&&abs(p.x-hx)<w*.24&&abs(p.y-hy)<h*.065)far.push_back(p);
+   if(pts.size()>=330||p.y<hy+h*(extended?.11:.075))continue;
+   bool ok=true;for(auto q:pts)if(abs(p.x-q.x)<10&&abs(p.y-q.y)<10){ok=false;break;}if(!ok)continue;
+   double a=(p.x-w*.5)/F,b=(p.y-h*.5)/F,D=a*m[1]+b*m[4]+m[7],r=(1.5-v[4])/D;
+   if(!(r>0&&r<16))continue;
+   p.X=v[3]+r*(a*m[0]+b*m[3]+m[6]);p.Z=v[5]+r*(a*m[2]+b*m[5]+m[8]);p.id=++id;pts.push_back(p);
+  }
+ }
+ array<double,2> residual(const Pt&p,const V&u,const Rot&R){
+  auto m=R.m;double a=p.X-u[3],b=1.5-u[4],c=p.Z-u[5],k=F/max(.1,m[6]*a+m[7]*b+m[8]*c);
+  return {k*(m[0]*a+m[1]*b+m[2]*c)+w*.5-p.x,k*(m[3]*a+m[4]*b+m[5]*c)+h*.5-p.y};
+ }
+ void fit(V prior){
+  double sigma[]={.035,.035,.025,.16,.14,.22};if(extended){sigma[0]=.003;sigma[1]=.005;sigma[2]=.004;sigma[4]=.004;}
+  for(int it=0;it<6;it++){
+   double H[6][7]={};Rot R(v);vector<Rot> rs;rs.reserve(6);V test[6];
+   for(int i=0;i<6;i++){test[i]=v;test[i][i]+=1e-6;rs.emplace_back(test[i]);}
+   for(auto&p:pts){
+    auto r=residual(p,v,R);double wt=1/(1+(r[0]*r[0]+r[1]*r[1])/6.25),J[6][2];
+    for(int i=0;i<6;i++){auto z=residual(p,test[i],rs[i]);for(int d=0;d<2;d++)J[i][d]=(z[d]-r[d])*1e6;}
+    for(int i=0;i<6;i++){
+     for(int j=i;j<6;j++)H[i][j]+=wt*(J[i][0]*J[j][0]+J[i][1]*J[j][1]);
+     H[i][6]-=wt*(J[i][0]*r[0]+J[i][1]*r[1]);
+    }
+   }
+   for(int i=1;i<6;i++)for(int j=0;j<i;j++)H[i][j]=H[j][i];
+   for(int i=0;i<6;i++){double t=pts.size()/(25*sigma[i]*sigma[i]);H[i][i]+=t;H[i][6]+=t*(prior[i]-v[i]);}
+   for(int i=0;i<6;i++){
+    double t=H[i][i];for(int j=i;j<7;j++)H[i][j]/=t;
+    for(int k=0;k<6;k++)if(i!=k){double z=H[k][i];for(int j=i;j<7;j++)H[k][j]-=z*H[i][j];}
+   }
+   double mag=0;for(int i=0;i<6;i++){double z=clamp(H[i][6],-.12,.12);v[i]+=z;mag+=z*z;}if(mag<1e-10)break;
+  }
+ }
+ vector<float> run(Image&& img,int frame,bool save){
+  Pyramid now=makeP(move(img));double error=0;int good=0;
+  if(!last.empty()){
+   vector<double> dx,dy;Pt q{},r{};
+   for(auto&p:far)if(flow(last,now,p,q)){dx.push_back(q.x-p.x);dy.push_back(q.y-p.y);}
+   if(dx.size()>6&&!extended){hx+=median(dx);hy+=median(dy);}else if(dx.size()>6){hx=x0+.92*(hx-x0)+median(dx);hy=h0+.92*(hy-h0)+median(dy);}
+   vector<Pt> keep;keep.reserve(pts.size());
+   for(auto&p:pts)if(flow(last,now,p,q)&&flow(now,last,q,r,&p)&&hypot(r.x-p.x,r.y-p.y)<.55)keep.push_back(q);
+   pts.swap(keep);
+   if(pts.size()>=10){
+    V old=v,prior={atan((h*.5-hy)/F),atan((hx-w*.5)/F),extended?0:v[2],2*v[3]-prev[3],0,2*v[5]-prev[5]};
+    fit(prior);Rot R(v);vector<double> e;e.reserve(pts.size());
+    for(auto&p:pts){auto z=residual(p,v,R);e.push_back(hypot(z[0],z[1]));}
+    double lim=max(1.45,2.4*median(e));keep.clear();
+    for(size_t j=0;j<pts.size();j++)if(e[j]<=lim)keep.push_back(pts[j]);
+    pts.swap(keep);good=pts.size();if(good>=8)fit(prior);else v=old;prev=old;
+    R=Rot(v);e.clear();for(auto&p:pts){auto z=residual(p,v,R);e.push_back(hypot(z[0],z[1]));}error=median(e);
+   }
+  }
+  if(extended&&frame>0&&frame%16<2){
+   v[0]=clamp(v[0],atan((h*.5-hy)/F)-.03,atan((h*.5-hy)/F)+.03);
+   v[1]=clamp(v[1],atan((hx-w*.5)/F)-.04,atan((hx-w*.5)/F)+.04);
+   v[2]=clamp(v[2],-.035,.035);
+   Rot rotation(v);auto m=rotation.m;
+   vector<Pt> retained;
+   for(auto p:pts){
+    if(p.y<hy+h*.11)continue;
+    double a=(p.x-w*.5)/F,b=(p.y-h*.5)/F,D=a*m[1]+b*m[4]+m[7],r=(1.5-v[4])/D;
+    if(!(r>0&&r<16))continue;
+    p.X=v[3]+r*(a*m[0]+b*m[3]+m[6]);p.Z=v[5]+r*(a*m[2]+b*m[5]+m[8]);retained.push_back(p);
+   }
+   pts.swap(retained);far.clear();
+  }
+  if(pts.size()<264||far.empty())fill(now[0]);else{vector<Pt> tmp;Pt q{};for(auto&p:far)if(flow(last,now,p,q))tmp.push_back(q);far.swap(tmp);}
+  last=move(now);vector<float> result;result.reserve(9+(save?5*pts.size():0));result.insert(result.end(),{(float)frame,(float)error,(float)good});
+  for(double z:v)result.push_back(z);
+  if(save)for(auto&p:pts)result.insert(result.end(),{(float)p.X,(float)p.Z,(float)p.id,p.x,p.y});
+  return result;
+ }
+};
+#include <cstring>
+// All supported Android ABIs use little-endian IEEE754. Never serialize pointers or padding.
+vector<uint8_t> saveTrack(const Tracker&t){
+ vector<uint8_t>b;b.reserve(160+32*(t.pts.size()+t.far.size()));
+ auto add=[&](auto a){auto p=(uint8_t*)&a;b.insert(b.end(),p,p+sizeof a);};
+ add(6001);add(t.w);add(t.h);add(t.id);add(t.hx);add(t.hy);
+ for(double x:t.v)add(x);
+ for(double x:t.prev)add(x);
+ for(auto list:{&t.pts,&t.far}){
+  add((int)list->size());
+  for(auto p:*list){add(p.x);add(p.y);add(p.X);add(p.Z);add(p.id);add(p.score);}
+ }
+ return b;
+}
+bool loadTrack(Tracker&t,const vector<uint8_t>&b){
+ size_t off=0;
+ auto read=[&](auto&x){
+  if(off+sizeof x>b.size())return false;
+  memcpy(&x,b.data()+off,sizeof x);off+=sizeof x;return isfinite(double(x))&&abs(double(x))<1e10;
+ };
+ Tracker a=t;
+ int ver,w,h;
+ if(!read(ver)||ver!=6001||!read(w)||w!=t.w||!read(h)||h!=t.h||!read(a.id)||a.id<0||a.id>1000000000||!read(a.hx)||!read(a.hy))return false;
+ for(auto&v:a.v)if(!read(v))return false;
+ for(auto&v:a.prev)if(!read(v))return false;
+ for(auto list:{&a.pts,&a.far}){
+  int n;if(!read(n)||n<0||n>330)return false;
+  list->resize(n);
+  for(auto&p:*list)if(!read(p.x)||!read(p.y)||!read(p.X)||!read(p.Z)||!read(p.id)||!read(p.score)||p.x<0||p.y<0||p.x>=w||p.y>=h)return false;
+ }
+ if(off!=b.size())return false;
+ t=move(a);return true;
+}
+
+#ifndef __ANDROID__
+int main(){Tracker t(360,640,.61,.33);t.extended=true;vector<uint8_t>d(360*640);
+ for(int i=0;fread(d.data(),1,d.size(),stdin)==d.size();i++){if(i%2&&i!=477)continue;Image a(360,640);copy(d.begin(),d.end(),a.d.begin());auto o=t.run(move(a),i,true);int n=o.size();fwrite(&n,4,1,stdout);fwrite(o.data(),4,n,stdout);}
+}
+#endif
+#ifdef __ANDROID__
+#include <jni.h>
+extern "C" JNIEXPORT jbyteArray JNICALL Java_studio_lukris_camera_Scan_snapshot(JNIEnv*e,jclass,jlong ptr){
+ auto b=saveTrack(*reinterpret_cast<Tracker*>(ptr));auto a=e->NewByteArray(b.size());
+ if(a)e->SetByteArrayRegion(a,0,b.size(),(jbyte*)b.data());return a;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_studio_lukris_camera_Scan_restore(JNIEnv*e,jclass,jlong ptr,jbyteArray a){
+ vector<uint8_t>b(e->GetArrayLength(a));e->GetByteArrayRegion(a,0,b.size(),(jbyte*)b.data());
+ return loadTrack(*reinterpret_cast<Tracker*>(ptr),b);
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_studio_lukris_camera_Scan_create(JNIEnv*,jclass,jint w,jint h,jdouble x,jdouble y,jboolean extended){
+ auto t=new Tracker(w,h,x,y);t->extended=extended;return reinterpret_cast<jlong>(t);
+}
+extern "C" JNIEXPORT void JNICALL Java_studio_lukris_camera_Scan_drop(JNIEnv*,jclass,jlong addr){delete reinterpret_cast<Tracker*>(addr);}
+extern "C" JNIEXPORT jbyteArray JNICALL Java_studio_lukris_camera_Scan_step(JNIEnv*e,jclass,jlong addr,jobject buffer,jint row,jint pixel,jint left,jint top,jint W,jint H,jint rot,jint time,jboolean save){
+ auto t=reinterpret_cast<Tracker*>(addr);auto d=(uint8_t*)e->GetDirectBufferAddress(buffer);
+ if(!d||left<0||top<0||row<=0||pixel<=0||W<1||H<1||int64_t(top+H-1)*row+int64_t(left+W-1)*pixel>=e->GetDirectBufferCapacity(buffer))return nullptr;
+ Image img(t->w,t->h);d+=top*row+left*pixel;
+ for(int y=0;y<t->h;y++)for(int x=0;x<t->w;x++){
+  int sum=0;
+  for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+   float a=(x+.25f+.5f*i)/t->w,b=(y+.25f+.5f*j)/t->h;
+   float u=rot==90?b:rot==180?1-a:rot==270?1-b:a,v=rot==90?1-a:rot==180?1-b:rot==270?a:b;
+   sum+=d[min(H-1,int(v*H))*row+min(W-1,int(u*W))*pixel];
+  }
+  img.d[y*t->w+x]=sum*.25f;
+ }
+ if(time<0){t->last=makeP(move(img));return e->NewByteArray(0);}
+ auto o=t->run(move(img),time,save);auto a=e->NewByteArray(o.size()*4);
+ if(a)e->SetByteArrayRegion(a,0,o.size()*4,(const jbyte*)o.data());return a;
+}
+#endif

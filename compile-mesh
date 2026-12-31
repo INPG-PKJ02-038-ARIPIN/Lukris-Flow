@@ -1,0 +1,9 @@
+set -eu
+B=${NDK_BIN:-/tmp/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/bin}
+A=${OCV:-/tmp/oc65}
+for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi x86_64:x86_64-linux-android; do
+ a=${pair%:*}
+ mkdir -p lib/$a
+ cp "$A/jni/$a/"*.so lib/$a/
+ "$B/${pair#*:}29-clang++" -std=c++17 -O3 -fPIC -shared -I"$A/prefab/modules/opencv_java4/include" -Llib/$a mesh.cpp contact.cpp -lopencv_java4 -Wl,--no-undefined,-z,max-page-size=16384 -Wl,-soname,libmesh.so -s -o lib/$a/libmesh.so
+done

@@ -1,0 +1,10 @@
+set -eu
+D=${WORK:-/tmp/v67}
+N=${NDK:-/tmp/android-ndk-r27c}
+W=$D/whisper.cpp-1.7.6
+for abi in arm64-v8a x86_64 armeabi-v7a host;do
+ A="-DCMAKE_TOOLCHAIN_FILE=$N/build/cmake/android.toolchain.cmake -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_shared -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+ if [ "$abi" = host ];then A="";fi
+ cmake -G Ninja -S $W -B $D/$abi $A -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_LLAMAFILE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF
+ cmake --build $D/$abi --target whisper -j3
+done

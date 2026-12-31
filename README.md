@@ -1,0 +1,95 @@
+# Lukris Flow
+
+Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Auto Caption
+
+Pilih video atau audio di timeline, tekan Auto Caption dan tentukan sumber serta bahasa. Pilih Buat caption. Teks dapat dipilih, dipindah, diubah atau dihapus. Membuat ulang caption untuk sumber yang sama menggantikan kelompok caption sebelumnya. Ulangi setelah mengubah trim atau speed ramp. Klip tanpa trek suara memerlukan sumber audio lain.
+
+Whisper Tiny multibahasa Q5_1 dikemas dalam assets/speech.bin. Audio didekode pada perangkat dalam interval 25 detik dan diubah menjadi mono 16 kHz. Periksa ejaan nama, batas kalimat dan segmen dengan musik latar. Lisensi Whisper, whisper.cpp, OpenCV, Font Awesome dan Three.js tersedia di assets/licenses.
+
+## Pelacakan 6.7
+
+Teks kiri, kanan dan dinding yang berjangkar di bidang jalan memakai pelacakan lokal pada 80% jarak ke ujung jauh garis dasar. Ketika batas deformasi tercapai, sisa koreksi menggeser posisi seluruh teks. Proses ini berjalan setelah penempatan atau perubahan teks, dengan pembacaan tambahan hingga 201 frame dari titik acuan pada timeline 30 fps. Hasil disimpan di proyek. Jika belum selesai saat menekan ekspor, aplikasi menunggu hasilnya. Jika tidak ada cukup fitur valid, aplikasi kembali memakai estimasi pelacakan utama.
+
+## Build dari source
+
+Siapkan JDK 21, ECJ, Android SDK 35, Build Tools 35, NDK r27c, CMake, Ninja, Python 3 dan kompiler C++ pada Linux. Sesuaikan jalur lokal di skrip. Sediakan keystore dan sandi Anda sendiri melalui KEYSTORE dan PASS. Untuk OpenCV, ikuti langkah di bagian 6.5. Unduh source whisper.cpp dengan perintah berikut.
+
+```sh
+export WORK=/tmp/lukris-whisper
+mkdir -p "$WORK"
+curl -fsSL https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.7.6 | tar -xz -C "$WORK"
+bash compile
+bash compile-mesh
+bash compile-speech
+bash link-speech
+bash build.sh
+```
+
+Model asal tersedia di https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin. Tes Python memakai Chromium dan Playwright. tests/captions.py menguji antarmuka dengan jembatan Android simulasi. tests/world.py memeriksa seleksi dan rotasi.
+
+## Panduan proyek
+
+Android 10 ke atas. Aplikasi menampilkan daftar proyek lokal dan meneruskan tugas aktif yang terputus secara otomatis. Untuk berpindah perangkat, pilih Proyek → Simpan proyek atau tekan Jeda → Simpan proyek saat memproses video. Pindahkan berkas dan pilih Proyek → Buka proyek. Jangan ekstrak ZIP. File berisi media asli dan tidak dienkripsi. Impor hanya berkas tepercaya.
+
+## Catatan implementasi
+
+- Satu tugas tertunda dan satu draf aktif. Penyalinan lokal dapat dilanjutkan jika penyedia dokumen memberi izin baca persisten. Tunggu hingga penyalinan awal selesai sebelum menutup aplikasi.
+- Jurnal C++ memuat data setiap sampel beserta status solver dan CRC. Decoder dapat membaca ulang beberapa frame dari keyframe terdekat untuk membentuk piramida gambar terakhir. Rekaman terakhir yang tidak utuh dibuang.
+- Ekspor menyimpan JPEG dan PCM tiap frame sebelum encoding. Cache dapat lebih besar dari video asli. Tiap bagian video memuat hingga 96 frame. Saat penggabungan, aplikasi membaca 1.600 sampel stereo dari setiap frame dan mengodekan audio AAC 48 kHz dalam satu sesi untuk seluruh proyek. Encoding bagian yang belum selesai, atau bagian dengan konfigurasi perangkat berbeda, dapat diulang dari cache. Penggabungan MP4 final dapat diulang. Transisi dan gerak dihitung dari waktu timeline. Frame pertama setelah lanjut memakai riwayat blur dari JPEG.
+- Saat decode audio terputus, kanal yang belum selesai dapat didekode ulang. Transfer ZIP yang terputus perlu diulang. Pemulihan melindungi dari penutupan proses dan tidak menjamin pemulihan setelah kehilangan daya atau kerusakan penyimpanan.
+- Data lokal hilang jika penyimpanan aplikasi dihapus. Salin paket ke lokasi aman untuk pemulihan lintas perangkat.
+
+Tracker memakai radius awal 63 piksel pada gambar analisis. Jika gerak kurang seragam dan titik lokal mencukupi, radius dipersempit ke 48 piksel. Pencarian meluas pada area minim tekstur. Model affine dihitung sekali per jangkar dan disimpan untuk menggambar frame berikutnya.
+
+## Kompres video
+
+Pilih klip video lalu Kompres. Pilih Hemat (1,2 Mbps), Seimbang (2,2 Mbps), Detail (6 Mbps) atau geser pengatur manual (0,5 hingga 12 Mbps). Ekspor video memproses seluruh timeline termasuk musik dan teks. Estimasi ukuran memakai bitrate dan durasi. Ukuran akhir bergantung pada encoder. Aplikasi Android memakai MediaCodec H.264 dan AAC. Kompresi ini mengatur berkas hasil, cache sementara tetap membutuhkan ruang terpisah.
+
+Browser Chromium yang mendukung WebCodecs H.264 dan Opus memakai mp4-muxer 5.2.2 dengan lisensi disertakan di HTML. Hasil browser disusun di RAM. Browser lain dapat memakai MediaRecorder dan menghasilkan WebM. Gunakan APK untuk proyek besar.
+
+## Build
+
+Perbarui jalur lokal di compile dan build.sh sesuai lokasi NDK r27c, Android SDK API 35, Build Tools 35 dan ECJ. Jalankan bash compile, bash compile-mesh lalu bash build.sh dengan JDK 21 dan Python 3. Tentukan lokasi keystore sendiri dan sandi melalui variabel lingkungan. Kunci penandatanganan tidak disertakan.
+
+## Uji
+
+- tests/track.cpp membandingkan dua instance C++ dengan input grayscale mentah 360×640 pada stdin dan jumlah frame sebagai argumen.
+- tests/Crash.java menguji pemotongan jurnal. tests/Portable.java menerima jalur MP4 untuk pengujian ZIP.
+- tests/resume.py membutuhkan Chromium, Playwright, serta Contoh-Checkpoint-102.zip di folder induk. Jalankan dari root kode. Bridge Android disimulasikan.
+
+### Uji proses terpisah
+
+tests/kill.cpp menggunakan mesin tracking yang sama dengan APK, dengan input mentah grayscale 360×640. Argumen berturut-turut adalah jumlah frame, indeks sampel tempat proses uji dihentikan dengan SIGKILL (atau -1), awalan jalur keluaran, dan jalur video mentah. Jalankan lagi dengan -1 serta jalur yang sama untuk membaca status dan melanjutkan. Bandingkan file .bin dengan hasil proses tanpa interupsi di jalur berbeda. tests/Restart.java menguji pembacaan jurnal dengan paket yang sama. Program uji Java berhenti dengan kode 77 pada sampel yang ditentukan, lalu memuat ulang jurnal saat dijalankan kembali.
+
+## Koreksi 6.4
+
+Untuk teks kiri, kanan, dan dinding yang menempel pada tanah, proyeksikan kembali titik tengah dan titik kedua di garis dasar ke bidang jalan. Gunakan titik yang masih terlihat saat bagian terdekat melewati tepi layar. Transformasi disimpan dalam memori dan dipakai bersama oleh garis bantu, pratinjau, dan ekspor. Rotasi manual X atau Z tetap memakai satu titik. Perubahan ini tidak menambah pembacaan video. Kode tampilan juga menghindari operator penugasan logis yang tidak dikenali WebView 83.
+
+Uji browser dengan kedua klip memakai data scan dari C++ pada komputer. Perkiraan simpangan mengukur selisih proyeksi terhadap optical flow OpenCV (Lucas–Kanade dan affine RANSAC) pada gambar 360 × 640, dikalikan dua untuk keluaran 720 × 1280. Ini perkiraan lokal, terutama pada sambungan permukaan dan dekat batas frame. Laporan CSV mengukur koordinat Y pada 80% jarak titik tengah ke ujung terjauh, dari sesudah frame acuan hingga pelacakan pembanding tidak lagi andal. Kolom akhir mengukur 20 frame terakhir dari interval tersebut. Angka di titik tengah diukur terpisah pada rentang hingga dua detik ke dua arah dari acuan.
+
+## Lukris Flow 6.5
+
+Pilih Proyek baru lalu tambah media. Ketuk judul editor untuk mengganti nama. Tombol kembali menyimpan draf ke daftar proyek. Di timeline, ketuk video lalu Stabilizer. Ketuk persentase di kanan atas untuk melihat antrean. Geser daftar jika ada lebih dari tiga pekerjaan. Matikan stabilizer pada klip untuk kembali ke gambar asli. Stok → Tambah API key Pixabay membuka kolom kunci. Kunci disimpan dalam localStorage perangkat tanpa enkripsi khusus. Seret teks yang terlihat pada pemutar untuk memindahkannya.
+
+Decoder.java diadaptasi dari https://github.com/INPG-PKJ02-038-ARIPIN/stabil-videos pada revisi 7299470790113e6a93e52ca8f27d82887c8feb6f. mesh.cpp menerapkan algoritme dari upstream/stabil.py ke C++ dengan OpenCV. Lisensi GPL versi 3 dan lisensi OpenCV tersedia dalam assets/licenses. Dua lintasan per klip, satu klip aktif pada satu waktu. Koreksi disimpan bersama proyek dan diterapkan melalui WebGL saat pratinjau dan ekspor dengan pembesaran 1,18×. Jika terputus, pekerjaan stabilisasi yang belum menghasilkan berkas koreksi akan mengulang klip tersebut saat proyek dibuka kembali. Tunggu antrean selesai sebelum berpindah proyek atau mengekspor.
+
+Sebelum menjalankan bash compile-mesh, siapkan OpenCV Android dari Maven Central.
+
+```sh
+mkdir -p /tmp/oc65
+curl -fL https://repo.maven.apache.org/maven2/org/opencv/opencv/4.12.0/opencv-4.12.0.aar -o /tmp/oc65/cv.aar
+unzip -qo /tmp/oc65/cv.aar 'prefab/*' 'jni/*' -d /tmp/oc65
+```
+
+Jalankan python tests/touch.py video.mp4 dengan Playwright dan Chromium untuk menguji sentuhan, panel API key dan pemulihan proyek di browser. Stabilizer dalam aplikasi memerlukan Android.
+
+## Player 6.6
+
+- Sentuh video, gambar, stiker, bentuk atau teks di pemutar untuk memilih baris timeline yang sesuai. Seret di 2D untuk memindahkan. Dalam jarak 7 piksel layar dari sumbu tengah, garis magenta muncul. Lepas untuk mengunci atau lanjut tarik melewati 12 piksel untuk melepaskannya.
+- Ketuk 3D untuk masuk Rec Cam. Geser objek untuk mengatur rotasi X dan Y. Rotasi objek disimpan di proyek dan digunakan saat ekspor. Tombol panah melingkar untuk reset transformasi objek.
+- Di Bebas, satu jari mengorbit dan dua jari menggeser atau memperbesar pandangan. Ketuk Orbit untuk beralih ke kontrol Objek. Reset di Orbit mengembalikan posisi pengamat. Kamera berwarna toska dan garis bidang pandang hanya terlihat di Bebas.
+- Dunia editor memakai bidang bertekstur, dengan jarak antar-layer diperbesar di tampilan Bebas untuk memudahkan navigasi. Klip dan hasil tracking-nya ditampilkan sebagai satu komposit. Ini tidak merekonstruksi geometri jalan dari video. Tombol Kamera 3D membuka panel pelacakan.
+- Pustaka Three.js r128 dan font Font Awesome Free 6.7.2 disertakan secara lokal di dalam HTML. Lihat assets/licenses untuk lisensi. Emoji stiker merupakan konten pengguna. Versi Android tetap memerlukan WebGL untuk mode ruang dan stabilizer.
+- Tes UI dengan python tests/world.py video.mp4 memakai video potret 389491_tiny.mp4, Chromium dan Playwright.

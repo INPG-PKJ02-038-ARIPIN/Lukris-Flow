@@ -1,0 +1,12 @@
+set -eu
+D=${WORK:-/tmp/v67}
+N=${NDK:-/tmp/android-ndk-r27c}
+W=$D/whisper.cpp-1.7.6
+for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi x86_64:x86_64-linux-android host:host;do
+ a=${pair%:*}
+ B=$D/$a
+ CC=$N/toolchains/llvm/prebuilt/linux-x86_64/bin/${pair#*:}29-clang++
+ flags="-fPIC -shared -Wl,--no-undefined,-z,max-page-size=16384 -llog -landroid -s -o lib/$a/libspeech.so"
+ if [ "$a" = host ];then CC=g++;flags="-pthread -o $D/hear";fi
+ $CC -std=c++17 -O3 -I$W/include -I$W/ggml/include speech.cpp -Wl,--start-group $B/src/libwhisper.a $B/ggml/src/libggml*.a -Wl,--end-group $flags
+done

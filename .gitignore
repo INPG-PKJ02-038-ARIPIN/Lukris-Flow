@@ -1,0 +1,12 @@
+classes/
+dex/
+lib/
+*.apk
+*.idsig
+resources.zip
+*.p12
+*.jks
+.env
+*.mp4
+*.wav
+__pycache__/
