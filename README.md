@@ -1,4 +1,6 @@
 # Lukris Flow
+ 
+[Unduh APK Lukris Flow 6.7](releases/Lukris-Flow-6.7.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
 
