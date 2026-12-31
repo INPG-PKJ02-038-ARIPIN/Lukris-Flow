@@ -1,8 +1,14 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 6.9](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v6.9/releases/Lukris-Flow-6.9.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 7.1](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/v7.1/releases/Lukris-Flow-7.1.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 7.1
+
+Panel Media menyimpan video, gambar, musik, dan model GLB atau OBJ per proyek. Rec Cam merekam gerakan kamera sebagai keyframe.
+
+Untuk pindah perangkat, pilih **Proyek → Simpan ZIP lengkap** untuk menyertakan media, atau **Simpan ZIP ringan** untuk membawa susunan edit dan data tracking. Setelah mengimpor ZIP ringan, buka **Media → Cari lokasi file** dan pilih file asli. Klip yang sebelumnya memakai stabilizer masuk antrean stabilisasi ulang.
 
 ## Android 6.9
 

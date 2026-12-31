@@ -80,7 +80,9 @@ public class Main extends FlowScreen {
     if(picker!=null)picker.onReceiveValue(null);picker=c;
     Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
     String[] types=p.getAcceptTypes();
-    if(types.length>0&&types[0].startsWith("video"))i.setType("video/*");
+    if(String.join(",",types).contains("*/*")||String.join(",",types).contains(".glb"))i.setType("*/*");
+    else if(String.join(",",types).contains("audio")&&String.join(",",types).contains("image"))i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*","audio/*"});
+    else if(types.length>0&&types[0].startsWith("video"))i.setType("video/*");
     else if(types.length>0&&types[0].startsWith("audio"))i.setType("audio/*");
     else i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);

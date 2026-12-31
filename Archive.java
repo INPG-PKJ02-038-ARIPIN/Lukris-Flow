@@ -4,10 +4,16 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.zip.*;
 final class Archive {
- static boolean valid(String k){return k.matches("card|staging|draft|job|scan|format|[ma][0-9a-z]{1,60}|[frs][0-9]{1,10}|[ct][0-9a-z]{1,60}");}
+ static boolean valid(String k){return k.matches("card|staging|draft|job|scan|format|[mai][0-9a-z]{1,60}|[frs][0-9]{1,10}|[ct][0-9a-z]{1,60}");}
  static void write(File root,Set<String> needed,OutputStream out)throws IOException{
+  write(root,needed,out,null);
+ }
+ static void write(File root,Set<String> needed,OutputStream out,byte[] draft)throws IOException{
   try(ZipOutputStream z=new ZipOutputStream(new BufferedOutputStream(out))){
    z.setLevel(0);
+   if(draft!=null){
+    z.putNextEntry(new ZipEntry("draft"));z.write(draft);z.closeEntry();
+   }
    for(String name:needed){if(!valid(name))throw new IOException();z.putNextEntry(new ZipEntry(name));Files.copy(new File(root,name).toPath(),z);z.closeEntry();}
    z.putNextEntry(new ZipEntry("complete"));z.write(6);z.closeEntry();
   }

@@ -61,10 +61,14 @@ public final class Vault {
   if(transferring)return;
   for(File f:root.listFiles())if(f.getName().matches("job|scan|format|tmode|c[01][ma][a-z0-9]+|[frs][0-9]+(\\.tmp)?"))f.delete();
  }
- @JavascriptInterface public void transfer(boolean send){
+ private volatile boolean compact;
+ @JavascriptInterface public void portable(){startTransfer(true,true);}
+ @JavascriptInterface public void transfer(boolean send){startTransfer(send,false);}
+ private void startTransfer(boolean send,boolean lightweight){
+  compact=lightweight;
   app.runOnUiThread(()->{
    Intent i=new Intent(send?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(send?"application/zip":"*/*");
-   if(send)i.putExtra(Intent.EXTRA_TITLE,"Lukris-"+System.currentTimeMillis()+".zip");
+   if(send)i.putExtra(Intent.EXTRA_TITLE,(lightweight?"Lukris-Link-":"Lukris-")+System.currentTimeMillis()+".zip");
    try{app.startActivityForResult(i,send?71:72);}catch(Exception e){finish("Pemilih file tidak tersedia",false);}
   });
  }
@@ -152,7 +156,14 @@ public final class Vault {
   String key=pending?"job":"draft";
   JSONObject p=new JSONObject(get(key));
   JSONArray media=p.getJSONArray("assets");
-  for(int j=0;j<media.length();j++)needed.add(media.getJSONObject(j).getString("key"));
+  if(compact&&!pending){
+   byte[] draft=LinkedProject.prepare(p,needed);
+   Archive.write(root,needed,app.getContentResolver().openOutputStream(uri),draft);return;
+  }
+  for(int j=0;j<media.length();j++){
+   JSONObject a=media.getJSONObject(j);
+   if(!a.optBoolean("missing"))needed.add(a.getString("key"));
+  }
   needed.add(key);
   if(pending)for(String name:root.list())if(name.matches("scan|format|tmode|c[01][ma][a-z0-9]+|[frs][0-9]+"))needed.add(name);
   Archive.write(root,needed,app.getContentResolver().openOutputStream(uri));
@@ -167,7 +178,10 @@ public final class Vault {
    if(p.getInt("version")!=6||!p.getJSONObject("S").has("klip"))throw new IOException();
    JSONArray assets=p.getJSONArray("assets");
    for(int i=0;i<assets.length();i++){JSONObject item=assets.getJSONObject(i);String name=item.getString("key");
-    if(!valid(name)||new File(next,name).length()!=item.getLong("bytes"))throw new IOException();}
+    if(!valid(name))throw new IOException();
+    if(item.optBoolean("missing")&&name.matches("[mai][0-9a-z]+")&&doc.getName().equals("draft")){
+     if(new File(next,name).exists())throw new IOException();
+    }else if(new File(next,name).length()!=item.getLong("bytes"))throw new IOException();}
    if(!prefs().edit().putString("active",next.getName()).putBoolean("openEditor",true).commit())throw new IOException();
   }finally{if(!next.getName().equals(prefs().getString("active",""))){for(File f:next.listFiles())f.delete();next.delete();}}
  }
