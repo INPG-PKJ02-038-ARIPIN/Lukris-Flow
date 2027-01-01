@@ -57,3 +57,15 @@ Uji musik terpisah selama dua detik di Chromium menghasilkan 60, 120, 180 dan 24
 - `tests/regression781.py` memeriksa penanda 500 klip dan pergeseran audio PCM setelah potong. `tests/export76.py` memeriksa jumlah frame serta durasi audio.
 - `tests/road75.cjs` dan `tests/scene74.py` memeriksa geometri, dua klip, Rec Cam dan penempatan objek. `tests/resume.py` memakai simulasi penyimpanan.
 - `tests/android/WebViewProbe.java` memuat HTML lokal tanpa editor. `tests/android/Audit.java` menjalankan komponen Android terpisah.
+
+## Hasil Android 7.8.1 build 26
+
+Instalasi pembaruan dan verifikasi tanda tangan APK berhasil. Pengujian menggunakan emulator Android 12 API 31 x86_64 dengan emulasi CPU tanpa KVM, WebView 91.0.4472.114. Hasil tidak dapat digeneralisasi ke semua ponsel.
+
+**Gagal di editor lengkap.** Masing-masing proyek uji mencapai `Media ready`. Renderer berhenti pada `libwebviewchromium.so` di PC `0x16cec23` dengan SIGTRAP. Retry otomatis sekali juga berhenti. Kedua pengujian mengembalikan `status null` sebelum scan terkonfirmasi. Tidak ada MP4 hasil ekspor editor Android lengkap dari kedua pengujian.
+
+**Uji pembanding.** Activity terpisah dengan HTML lokal tanpa media, bridge atau kode editor memicu SIGTRAP di lokasi identik saat JavaScript aktif maupun nonaktif. Ini membuktikan crash dapat muncul tanpa editor pada konfigurasi ini. Penyebab internal Chromium belum diketahui. Perlu pengujian ulang pada perangkat ARM64 atau emulator berakselerasi dengan WebView terkini. Belum ada bukti masalah ini hilang pada ponsel pengguna.
+
+**Lulus terpisah di Android.** Instrumentasi penyimpanan memakai direktori uji. Buat, baca, ganti nama, salin, pindah ke sampah, pulihkan dan hapus berhasil. Cuplikan 18 frame 180 × 320 dari masing-masing berkas mencapai stabilisasi 100% dengan mesh 19.528 byte, lalu scan selesai pada posisi 18. MediaCodec mengenkode dan menggabungkan 12 frame warna sintetis serta audio senyap pada setiap pilihan 30, 60, 90 dan 120 fps. Ini belum memvalidasi kecepatan pada resolusi asli, musik panjang, perpindahan antarperangkat, atau sinkronisasi di detik 57,6.
+
+[Log uji terpilih](tests/android/results-781.txt) · [APK 7.8.1](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/ffca4fd6148955d20d14412a6a0b8dfc278ba3f4/releases/Lukris-Flow-7.8.1.apk)

@@ -1,0 +1,67 @@
+WebView control and editor logcat excerpts
+I/FlowProbe( 1762): start 91.0.4472.114 js=true
+F/DEBUG   ( 1916): signal 0 (SIGTRAP), code -6 (SI_TKILL), fault addr --------
+F/DEBUG   ( 1916):       #00 pc 00000000016cec23  /product/app/webview/webview.apk!libwebviewchromium.so (BuildId: fbfdd14036426bc6595eb6f7c8418b48a3595d19)
+I/FlowProbe( 1762): lost true
+I/FlowProbe( 2363): start 91.0.4472.114 js=false
+I/FlowTest( 2511): Provider 91.0.4472.114
+I/FlowTest( 2511): Media ready
+F/DEBUG   ( 2489): signal 0 (SIGTRAP), code -6 (SI_TKILL), fault addr --------
+F/DEBUG   ( 2489):       #00 pc 00000000016cec23  /product/app/webview/webview.apk!libwebviewchromium.so (BuildId: fbfdd14036426bc6595eb6f7c8418b48a3595d19)
+I/FlowProbe( 2363): lost true
+F/DEBUG   ( 2665): signal 0 (SIGTRAP), code -6 (SI_TKILL), fault addr --------
+F/DEBUG   ( 2665):       #00 pc 00000000016cec23  /product/app/webview/webview.apk!libwebviewchromium.so (BuildId: fbfdd14036426bc6595eb6f7c8418b48a3595d19)
+E/Lukris  ( 2511): Renderer lost com.android.webview-91.0.4472.114 crash=true
+F/DEBUG   ( 3087): signal 0 (SIGTRAP), code -6 (SI_TKILL), fault addr --------
+F/DEBUG   ( 3087):       #00 pc 00000000016cec23  /product/app/webview/webview.apk!libwebviewchromium.so (BuildId: fbfdd14036426bc6595eb6f7c8418b48a3595d19)
+E/Lukris  ( 2511): Renderer lost com.android.webview-91.0.4472.114 crash=true
+I/FlowTest( 2511): status null
+I/FlowTest( 3150): Provider 91.0.4472.114
+I/FlowTest( 3150): Media ready
+F/DEBUG   ( 3192): signal 0 (SIGTRAP), code -6 (SI_TKILL), fault addr --------
+F/DEBUG   ( 3192):       #00 pc 00000000016cec23  /product/app/webview/webview.apk!libwebviewchromium.so (BuildId: fbfdd14036426bc6595eb6f7c8418b48a3595d19)
+E/Lukris  ( 3150): Renderer lost com.android.webview-91.0.4472.114 crash=true
+F/DEBUG   ( 3258): signal 0 (SIGTRAP), code -6 (SI_TKILL), fault addr --------
+F/DEBUG   ( 3258):       #00 pc 00000000016cec23  /product/app/webview/webview.apk!libwebviewchromium.so (BuildId: fbfdd14036426bc6595eb6f7c8418b48a3595d19)
+E/Lukris  ( 3150): Renderer lost com.android.webview-91.0.4472.114 crash=true
+I/FlowTest( 3150): status null
+389491
+INSTRUMENTATION_STATUS: msg=Provider 91.0.4472.114
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=Media ready
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=status null
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_CODE: 0
+15633295
+INSTRUMENTATION_STATUS: msg=Provider 91.0.4472.114
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=Media ready
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=status null
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_CODE: 0
+Android component tests
+INSTRUMENTATION_STATUS: msg=project create read rename OK
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=duplicate trash restore OK
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=389 mesh=100 bytes=19528
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=389 scan=done packets=10 end=18
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=156 mesh=100 bytes=19528
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=156 scan=done packets=10 end=18
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=fps=30 encoded=12 mux=true
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=fps=60 encoded=12 mux=true
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=fps=90 encoded=12 mux=true
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=fps=120 encoded=12 mux=true
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: msg=project delete OK
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_CODE: -1
