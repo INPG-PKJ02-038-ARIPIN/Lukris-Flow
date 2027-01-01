@@ -3797,7 +3797,10 @@ tata = () => {
     const isi = el2('span', {textContent: x.jenis === 'model' ? '3D · '+x.nama : x.jenis === 'emoji' ? x.isi : x.jenis === 'gambar' ? (unggahan[x.isi]?.play?'Video':'Gambar') : '◆ ' + x.isi}, el);
     const pakai = () => {window.active3D=null;pilih = 'L' + n;freeDirty=true;};
     pegangan(isi, () => { pakai(); return x.mulai; }, (m, dx) => x.mulai = batas(m + dx, 0, total() - x.lama));
-    pasang(el, [() => ({...x}), (o, dx) => { const d = batas(dx, -o.mulai, o.lama - .5); x.mulai = batas(o.mulai + d, 0, 36000); x.lama = batas(o.lama - d, .5, 36000); }], [() => x.lama, (v, dx) => x.lama = batas(v + dx, .5, unggahan[x.isi]?.duration||36000)]);
+    pasang(el, [() => ({...x}), (o, dx) => { const media=unggahan[x.isi],timed=!!media?.play;
+      const d=batas(dx,timed?Math.max(-o.mulai,-(o.offsetMedia78||0)):-o.mulai,o.lama-.5);
+      if(timed)x.offsetMedia78=(o.offsetMedia78||0)+d;
+      x.mulai = batas(o.mulai + d, 0, 36000); x.lama = batas(o.lama - d, .5, 36000); }], [() => x.lama, (v, dx) => x.lama = batas(v + dx, .5, (unggahan[x.isi]?.duration||36000)-(x.offsetMedia78||0))]);
     isi.addEventListener('pointerup', () => { pakai(); tata(); });
     if (pilih === 'L' + n && window.digulir !== pilih && (window.digulir = pilih)) requestAnimationFrame(() => gulung.scrollTop = el.parentNode.offsetTop - 90);
   });
@@ -4037,12 +4040,16 @@ draw = () => { const [a, b] = pasangan();
    blurPass(fastOutput,previewHistory,playing?S.klip[x<.5?a:b].blur:0)
  }else drawLama(); };
 let kunci = '';
+let activeMedia781=new Set();
 ikutiMedia = () => {
-  const [a, b] = pasangan(), baru = a + ':' + b + ':' + S.klip.map(k => k.m).join();
+  const [a, b] = pasangan(), baru = a + ':' + b + ':' + S.klip[a]?.m + ':' + S.klip[b]?.m;
   if (baru !== kunci) { kunci = baru; kotor = true;for(const j of new Set([a,b]))if(j>=0)lukisM(S.klip[j].m) }
   const pakai = new Map(); [a, b].forEach(i => { if (i >= 0 && (!pakai.has(S.klip[i].m) || waktu >= mulaiK(i))) pakai.set(S.klip[i].m, i); });
-  Object.entries(M).forEach(([m, o]) => {
-    const v = o.el; if (!v.play) return;
+  const old=activeMedia781;
+  activeMedia781=new Set(pakai.keys());
+  for(const m of old)if(!pakai.has(m)){const prev=M[m]?.el;if(prev?.play&&!prev.paused)prev.pause()}
+  activeMedia781.forEach(m=>{
+    const v=M[m]?.el;if(!v?.play)return;
     const i = pakai.get(m); if (i === undefined) { if (!v.paused) v.pause(); return; }
     const k = S.klip[i], pos = Math.min(sourceTime(k,waktu-mulaiK(i)), v.duration - .05);
     v.playbackRate=speedAt(k,waktu-mulaiK(i));if (playing && waktu >= mulaiK(i)) { if (v.paused) { v.currentTime = pos; putarVideo(v); } else if (Math.abs(v.currentTime - pos) > .5) v.currentTime = pos; lukisM(m); }
@@ -4099,7 +4106,17 @@ function pickCover76(){
  input.onchange=()=>{cover76(input.files[0]);input.remove()};
  input.oncancel=()=>input.remove();input.click()
 }
-function tataKlip() {
+let renderedCenter781=0,scrollFrame781=0;
+gulung.addEventListener('scroll',()=>{
+ if(S.klip.length<=80||scrollFrame781)return;
+ scrollFrame781=requestAnimationFrame(()=>{
+  scrollFrame781=0;
+  if(Math.abs(gulung.scrollLeft-renderedCenter781)>Math.max(320,gulung.clientWidth)*.75)tataKlip(gulung.scrollLeft)
+ })
+},{passive:true});
+function tataKlip(center=waktu*PX) {
+  renderedCenter781=center;
+  const buffer=Math.max(320,gulung.clientWidth)*1.6;
   if (isKlip() && !S.klip[idx()]) pilih = null;
   video.replaceChildren();let start=0;
   const cover=el2('button',{id:'cover76',ariaLabel:'Pilih thumbnail proyek',onclick:pickCover76},video);
@@ -4107,8 +4124,9 @@ function tataKlip() {
   else el2('b',{textContent:'+'},cover);
   el2('small',{textContent:'Sampul'},cover);
   S.klip.forEach((k, i) => {
+    if(S.klip.length>80&&pilih!=='klip'+i&&(start*PX>center+buffer||(start+k.dur)*PX<center-buffer)){start+=k.dur;return}
     const el = el2('div', {className: 'klip' + (pilih === 'klip' + i ? ' dipilih' : ''), title: 'Klip ' + (i + 1)}, video), v = M[k.m].el.play;
-    el.style.left = start * PX + 'px'; el.style.width = Math.max(2,k.dur * PX - 1) + 'px';el.classList.toggle('mini',k.dur*PX<90); el.style.backgroundImage = 'url(' + (M[k.m].ikon || '') + ')';
+    el.dataset.clipIndex=i;mark781(el,k);el.style.left = start * PX + 'px'; el.style.width = Math.max(2,k.dur * PX - 1) + 'px';el.classList.toggle('mini',k.dur*PX<90); el.style.backgroundImage = 'url(' + (M[k.m].ikon || '') + ')';
     if(k.stab)el2('span',{textContent:'◉ Stabil',style:'position:absolute;left:5px;bottom:3px;background:#102226da;color:#69ffe9;font:bold 10px system-ui;padding:2px;pointer-events:none'},el);
     if(M[k.m].camera?.poses)el2('span',{textContent:'⌖ 3D',style:'position:absolute;left:4px;top:4px;padding:2px 5px;background:#121214db;color:#20d5d2;font:bold 11px system-ui;border-radius:4px;pointer-events:none'},el); el.onclick = () => selectObject('klip'+i);
     pasang(el, [() => ({...k}), (o, dx) => { const g = batas(dx, v ? -o.awal : o.dur - 600, o.dur - .5); if(o.curve78&&g>=-o.offset78){
@@ -4255,7 +4273,7 @@ fileO.onchange = async () => {
 const sinkronKlip = ikutiMedia;
 ikutiMedia = () => {
   sinkronKlip();
-  S.L.forEach(l => { const v = l.jenis === 'gambar' && unggahan[l.isi]; if (!v?.play) return; const t = waktu - l.mulai, ada = t >= 0 && t < l.lama && t < v.duration;
+  S.L.forEach(l => { const v = l.jenis === 'gambar' && unggahan[l.isi]; if (!v?.play) return; const local=waktu-l.mulai,t=local+(l.offsetMedia78||0),ada=local>=0&&local<l.lama&&t<v.duration&&!l.off;
     if (ada && playing) { if (v.paused) { v.currentTime = t; putarVideo(v); } } else { if (!v.paused) v.pause(); if (ada && !v.seeking && Math.abs(v.currentTime - t) > .05) v.currentTime = t; } });
   const f = !window.before78 && S.fl && !S.fl.off && waktu >= S.fl.mulai && waktu < S.fl.mulai + S.fl.lama ? S.fl.k : 0;
   if (f !== saringan) { saringan = f; run(1, src('g')); }
@@ -4307,10 +4325,10 @@ const bBisu = el2('button', {textContent: '\ud83d\udd0a', ariaLabel: 'Suara', on
 const sinkronSuara = ikutiMedia;
 ikutiMedia = () => {
   sinkronSuara();
-  semuaVideo().forEach(v => v.volume = S.mainMuted||muted78(null)?0:1);if(S.mainMuted||muted78(null))return;
+  if(S.mainMuted||muted78(null)){for(const m of activeMedia781)if(M[m]?.el?.play)M[m].el.volume=0;return}
   const [a, b, x] = pasangan();
   for(const i of new Set([a,b]))if(i>=0&&M[S.klip[i].m].el.play)M[S.klip[i].m].el.volume=(S.klip[i].volume??1)*fade78(S.klip[i],waktu-mulaiK(i),S.klip[i].dur);
-  if (a !== b && S.klip[a].m !== S.klip[b].m) [[a, 1 - x], [b, x]].forEach(([i, k]) => { const v = M[S.klip[i].m].el; if (v.play) v.volume = (S.klip[i].volume??1)*Math.max(0, Math.min(1, k)); });
+  if (a !== b && S.klip[a].m !== S.klip[b].m) [[a, 1 - x], [b, x]].forEach(([i, k]) => { const v = M[S.klip[i].m].el; if (v.play) v.volume = (S.klip[i].volume??1)*fade78(S.klip[i],waktu-mulaiK(i),S.klip[i].dur)*Math.max(0, Math.min(1, k)); });
 };
 // ===== musik: Openverse (CC0 / CC BY / domain publik) atau file sendiri =====
 const pMusik = el2('div', {id: 'p-musik', hidden: true}, lembar);
@@ -4374,8 +4392,8 @@ const apaLama = gambarApa; gambarApa = (ctx, l, t) => { if (l.jenis !== 'audio')
 const sinkronMusik = ikutiMedia;
 ikutiMedia = () => {
   sinkronMusik();
-  S.L.forEach(l => { if (l.jenis !== 'audio') return; const a = unggahan[l.isi], t = waktu - l.mulai; a.muted=bisu||!!l.off||muted78(l);a.volume=(l.volume??1)*fade78(l,t,l.lama);
-    if (playing && t >= 0 && t < l.lama && t < a.duration) { if (a.paused) { a.currentTime = t; a.play().catch(() => {}); } else if (Math.abs(a.currentTime - t) > .5) a.currentTime = t; } else if (!a.paused) a.pause(); });
+  S.L.forEach(l => { if (l.jenis !== 'audio') return; const a=unggahan[l.isi],t=waktu-l.mulai,pos=t+(l.offsetMedia78||0);if(!a)return; a.muted=bisu||!!l.off||muted78(l);a.volume=(l.volume??1)*fade78(l,t,l.lama);
+    if (playing && t >= 0 && t < l.lama && pos < a.duration) { if (a.paused) { a.currentTime = pos; a.play().catch(() => {}); } else if (Math.abs(a.currentTime - pos) > .5) a.currentTime = pos; } else if (!a.paused) a.pause(); });
   Object.entries(unggahan).forEach(([id, a]) => { if (a instanceof Audio && !a.paused && !S.L.some(l => l.isi === id)) a.pause(); });
 };
 const tataLima = tata;
@@ -6122,7 +6140,7 @@ async function renderFixed(out,stop,progress){
    }
    for(const l of S.L){
     const v=unggahan[l.isi];if(!(v instanceof HTMLVideoElement)||waktu<l.mulai||waktu>=l.mulai+l.lama)continue;
-    const t=(waktu-l.mulai)%v.duration;await frameOf(v,t)
+    const t=Math.min(v.duration-.001,waktu-l.mulai+(l.offsetMedia78||0));await frameOf(v,t)
    }
    dest.save();{const shot=cameraAt(waktu);if(shot)engine().capture(dest,shot);else gambarItem(dest)}dest.restore();
    blurPass(canvas,history,S.klip[x<.5?a:b]?.blur||0);
@@ -6171,7 +6189,7 @@ async function audioMix(){
    const o=k||l,vol=keyValue(o.keyTrack,at-start,'volume',o.volume??1),endVol=keyValue(o.keyTrack,at-start+dt,'volume',o.volume??1);
    for(let j=0;j<count;j++){
     const t=at+j/48000-start;if(t<0||t>=dur)continue;
-    const pos=48000*(k?sourceTime(k,t):t),p=Math.floor(pos),r=pos-p;
+    const pos=48000*(k?sourceTime(k,t):t+(l.offsetMedia78||0)),p=Math.floor(pos),r=pos-p;
     if(p>=pcm[0].length)continue;
     const gain=fade78(o,t,dur)*Math.min(1,t*120,(dur-t)*120)*(k?1:.84)*(vol+(endVol-vol)*j/count);
     for(let z=0;z<2;z++){const ch=pcm[z];sum[2*j+z]+=gain*(ch[p]*(1-r)+(ch[p+1]||0)*r)}
@@ -12126,7 +12144,7 @@ function captionDialog(){
  if(!window.FlowSpeech)return alertKecil('Auto Caption tersedia di APK Android.');
  const sources=[];
  S.klip.forEach((k,n)=>{if(M[k.m]?.el?.play)sources.push({k,id:k.m,title:'Klip '+(n+1)+' · '+(M[k.m].file?.name||'Video'),start:mulaiK(n),from:k.awal,dur:k.dur})});
- for(const l of S.L)if(l.jenis==='audio')sources.push({l,id:l.isi,title:'Audio · '+(l.nama||l.isi),start:l.mulai,from:0,dur:l.lama});
+ for(const l of S.L)if(l.jenis==='audio')sources.push({l,id:l.isi,title:'Audio · '+(l.nama||l.isi),start:l.mulai,from:l.offsetMedia78||0,dur:l.lama});
  if(!sources.length)return alertKecil('Tambahkan video bersuara atau rekaman audio.');
  box('Auto Caption','Pilih sumber ucapan. Suara diproses offline di perangkat.');
  const menu=(name,items)=>{
@@ -12327,6 +12345,7 @@ function redraw(k){
  freeDirty=kotor=true
 }
 $('resetPose').onclick=()=>{
+ if(locked78())return;
  if(space!=='flat'&&orbit){worldEngine?.reset();freeDirty=true;return}
  const k=selectedItem();if(!k)return;
  if(window.active3D){window.active3D.rx=window.active3D.ry=0;redraw(k);scheduleDraft();return}
@@ -13235,14 +13254,15 @@ function refreshKeys(){
  frameKeyButton.setAttribute('aria-label',frameKeyButton.title);
  const edit=q?.cam?'Manual':q?.o?.jenis==='teks'?'Gaya':'Atur';if(keyEdit.textContent!==edit)keyEdit.textContent=edit
 }
-function addMarkers(){
- function mark(el,o){
+function mark781(el,o){
   if(!el)return;
   for(const k of o.keyTrack||[])el2('i',{className:'kDot',style:'left:'+k.time*PX+'px'},el)
  }
+function addMarkers(){
+ const mark=mark781;
  pita[2].querySelectorAll('.kDot').forEach(e=>e.remove());
  if(S.fl)mark(pita[2],S.fl);
- const clips=video.querySelectorAll('.klip');S.klip.forEach((k,i)=>mark(clips[i],k));
+ for(const clip of video.querySelectorAll('.klip')){clip.querySelectorAll('.kDot').forEach(d=>d.remove());mark(clip,S.klip[+clip.dataset.clipIndex])}
  S.L.forEach((l,i)=>mark(jL.children[i]?.querySelector('.pita'),l));
  for(const btn of camRows.children)if(btn.trackLayer?.keyTrack){
   for(const k of btn.trackLayer.keyTrack)el2('i',{className:'kDot',style:'left:'+(k.time-btn.trackLayer.t0/30)*PX+'px'},btn)
@@ -13515,7 +13535,7 @@ async function waveform78(o,container){
   const ctx=new OfflineAudioContext(1,1,12000),audio=await ctx.decodeAudioData(await file.arrayBuffer());
   if(!container.isConnected)return;
   const pcm=audio.getChannelData(0),c=el2('canvas',{width:512,height:76,style:'width:100%'},container),g=c.getContext('2d');
-  const origin=Math.floor((o.awal||0)*audio.sampleRate),step=Math.max(1,Math.ceil(Math.min(audio.length-origin,(o.dur||o.lama)*audio.sampleRate)/512));
+  const origin=Math.floor((o.awal||o.offsetMedia78||0)*audio.sampleRate),step=Math.max(1,Math.ceil(Math.min(audio.length-origin,(o.dur||o.lama)*audio.sampleRate)/512));
   for(let x=0;x<512;x++){let max=0;for(let j=origin+x*step;j<Math.min(pcm.length,origin+(x+1)*step);j++)max=Math.max(max,Math.abs(pcm[j]));
    g.fillStyle=max>=.999?'#ff836c':'#65e3c9';g.fillRect(x,38-37*max,1,Math.max(1,max*74))}
  }catch{}
@@ -13619,7 +13639,8 @@ const extra78=el2('button',{id:'more78',textContent:'Lainnya',onclick:()=>{
  if(!lembar.hidden){cpDialog.close();tutup.click();return}
  for(const b of [...menu.children])if(!b.hidden&&b.tagName==='BUTTON'&&!b.disabled&&b!==extra78)action(b.innerText.trim().split('\n').pop()||b.textContent,()=>{cpDialog.close();b.click()});
  action('Tutup',()=>cpDialog.close())
-}},garisBatas);
+}} ,garisBatas);
+garisBatas.append($('plus'));
 const scope78=el2('select',{ariaLabel:'Cakupan filter'});
 for(const label of ['Rentang','Klip','Proyek'])scope78.add(new Option(label,label));
 const compare78=el2('button',{textContent:'Tahan untuk membandingkan'});
@@ -13685,7 +13706,9 @@ const style78=el2('style',{textContent:`
 #garisBatas #kf{font-size:18px}
 #garisBatas #more78{width:59px;color:#68e4ce;font-size:12px}
 #garisBatas span{min-width:16px}
-#garisBatas button:not([id]):last-of-type{display:none}
+#garisBatas #plus{position:static;box-shadow:none;flex:0 0 48px;background:none;color:#67ead2;font-size:24px}
+#garisBatas{overflow-x:auto}
+#garisBatas button{flex-shrink:0}
 #garisBatas button[style*="54px"]{display:none}
 #garisBatas button:disabled,#atas button:disabled,#aksi button:disabled,#aksiL button:disabled{opacity:.38}
 #aksi button,#alat button{flex:1 0 max(20%,62px);min-width:0!important;white-space:normal;overflow-wrap:anywhere;padding:6px 2px}

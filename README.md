@@ -1,8 +1,12 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 7.8 (versi uji)](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-7.8.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 7.8.1 (versi uji)](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-7.8.1.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 7.8.1 · Versi uji
+
+[Audit 31 area dan hasil pengujian](AUDIT-7.8.1.md). Build 26 mengurangi elemen timeline untuk proyek panjang, menjaga posisi sumber setelah pangkas kiri audio dan overlay, serta memindahkan tombol tambah ke bilah zoom. Baca batas pengujian WebView sebelum memasang.
 
 ## Android 7.8 · Versi uji
 

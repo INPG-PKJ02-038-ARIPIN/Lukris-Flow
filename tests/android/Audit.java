@@ -28,6 +28,19 @@ public class Audit extends Instrumentation {
    check(v.renameProject("work","test77")&&v.get("draft").contains("test77")&&v.projects().contains("test77"),"rename");
    check(!v.deleteProject("../work"),"path");
    log("project create read rename OK");
+   check(v.duplicate78("work","trial-copy"),"duplicate");
+   for(int j=0;j<120&&v.copyStatus78()==0;j++)Thread.sleep(250);
+   check(v.copyStatus78()==1,"copy status");
+   org.json.JSONArray cards=new org.json.JSONArray(v.projects());
+   String copy=null;
+   for(int j=0;j<cards.length();j++){
+    org.json.JSONObject card=cards.getJSONObject(j);
+    if("trial-copy".equals(card.optString("name")))copy=card.getString("id");
+   }
+   check(copy!=null&&!"work".equals(copy),"copy id");
+   check(v.trash78(copy,true)&&v.projects().contains("\"trash\":true"),"trash");
+   check(v.trash78(copy,false)&&v.deleteProject(copy),"restore and delete");
+   log("duplicate trash restore OK");
    for(String name:new String[]{"389","156"}){
     v.clearWork();
     File f=new File(host.getFilesDir(),name+".mp4");
