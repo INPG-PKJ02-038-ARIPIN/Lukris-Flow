@@ -3821,7 +3821,7 @@ function cancelMesh(task){
  const i=pending.indexOf(task);if(i<0||task.cancelled)return;
  task.cancelled=true;
  for(const k of S.klip)if(k.waitMesh===task.key){delete k.waitMesh;delete k.rebuildStab}
- if(i===0&&running)window.FlowStabilizer.cancel(task.key);else pending.splice(i,1);
+ if(i===0&&running)window.FlowStabilizer?.cancel(task.key);else pending.splice(i,1);
  tata();showQueue();scheduleDraft()
 }
 let running=false,warpGL;
@@ -3909,7 +3909,7 @@ function showQueue(){
 }
 function enqueue(k,restore=false){
  if(!k||!M[k.m]?.el?.play)return alertKecil('Pilih klip video di timeline.');
- if(!window.FlowStabilizer)return alertKecil('Stabilizer tersedia di APK Android.');
+ if(vault&&!window.FlowStabilizer)return alertKecil('Stabilizer tidak tersedia.');
  if(!restore&&k.stab){catat();rememberMesh(k);delete k.stab;lukisM(k.m);scheduleDraft();return}
  if(!restore&&k.waitMesh){showQueue();$('qBox').hidden=false;$('qToggle').setAttribute('aria-expanded','true');return}
  if(!restore)for(const item of stableBank.values()){
@@ -3932,6 +3932,7 @@ async function runQueue(){
   try{
    await saveProject();
    if(job.cancelled||!S.klip.some(k=>k.waitMesh===key))throw Error('Dibatalkan');
+   if(!vault)await stabilise80(job);else {
    if(!vault.size(key)){
     const id=vault.register(m);
     if(!bridge.begin(id,key,job.from,job.len))throw Error('Tidak dapat memulai');
@@ -3942,6 +3943,7 @@ async function runQueue(){
     }
    }
    loadMesh(key,await (await localBlob(key)).arrayBuffer());
+   }
    rememberMesh({stab:key,m});
    if(job.cancelled)throw Error('Dibatalkan');
    if(!warpGL)warpGL=makeWarp();
@@ -11781,7 +11783,7 @@ async function snapshotProject(task,index){
  }
  for(const key of new Set([...stableBank.keys(),...state.klip.map(k=>k.stab).filter(Boolean)])){
   const m=meshes.get(key);if(!m)throw Error('Stabilizer tidak ditemukan');
-  assets.push({key,bytes:m.bytes,mesh:true})
+  if(!vault)files.push([key,new Blob([m.data.buffer])]);assets.push({key,bytes:m.bytes,mesh:true})
  }
  if(!vault)return storeWeb(project,files,projectCard());
  const json=JSON.stringify(project);
@@ -12175,10 +12177,28 @@ async function bootFlow(){
  if(!working)runQueue()
 }
 // Transcribe one source at a time. Keep source timestamps independent of speed ramps.
+function importCaptions80(){
+ const input=document.createElement('input');input.type='file';input.accept='.srt,.vtt';
+ input.onchange=async()=>{
+  try{
+   const file=input.files[0];if(!file)return;
+   const sec=t=>t.replace(',','.').split(':').reduce((x,y)=>x*60+Number(y),0);
+   const cues=[];
+   for(const part of (await file.text()).replace(/\r/g,'').split(/\n\s*\n/)){
+    const match=part.match(/^([\d:.,]+)\s+-->\s+([\d:.,]+).*\n([\s\S]+)/m);if(!match)continue;
+    const mulai=sec(match[1]),lama=sec(match[2])-mulai,isi=match[3].replace(/<[^>]*>/g,'').trim();
+    if(Number.isFinite(mulai+lama)&&mulai>=0&&lama>0&&isi)cues.push({mulai,lama,isi,jenis:'teks',x:0,y:0,z:.9,r:0,anim:null,gerak:'Diam',warna:'#ffffff',garis:true})
+   }
+   if(!cues.length)throw Error('Tidak ada caption dengan waktu yang valid.');
+   catat();pilih='L'+S.L.length;for(const c of cues)S.L.push(c);
+   pindahKe(cues[0].mulai);scheduleDraft();alertKecil(cues.length+' caption diimpor')
+  }catch(e){alertKecil(e.message)}
+ };input.click()
+}
 function captionDialog(){
  if(working||running||restoring||window.scanning)return;
  playing=false;label();
- if(!window.FlowSpeech)return alertKecil('Auto Caption tersedia di APK Android.');
+ if(!window.FlowSpeech)return importCaptions80();
  const sources=[];
  S.klip.forEach((k,n)=>{if(M[k.m]?.el?.play)sources.push({k,id:k.m,title:'Klip '+(n+1)+' · '+(M[k.m].file?.name||'Video'),start:mulaiK(n),from:k.awal,dur:k.dur})});
  for(const l of S.L)if(l.jenis==='audio')sources.push({l,id:l.isi,title:'Audio · '+(l.nama||l.isi),start:l.mulai,from:l.offsetMedia78||0,dur:l.lama});
@@ -14442,7 +14462,12 @@ async function capture(){
  ikutiMedia();const nodes=[M[S.klip[a].m],pairPaint79(a,b)];
  await Promise.all([...new Set(nodes.map(o=>o.el))].map(v=>v.seeking?new Promise(resolve=>{
   const end=()=>{v.removeEventListener('seeked',end);clearTimeout(timer);resolve()};
-  const timer=setTimeout(end,1600);v.addEventListener('seeked',end)
+  const timer=setTimeout(()=>{
+   // A busy decoder can finish after the preview deadline. Refresh the current selection then.
+   v.removeEventListener('seeked',end);
+   v.addEventListener('seeked',()=>{if(dlg.open&&token===seekToken)capture()},{once:true});
+   resolve()
+  },5000);v.addEventListener('seeked',end)
  }):null));
  if(token!==seekToken||!dlg.open)return;
  refreshFrame();pairPaint79(a,b);const A=nodes[0].kanvas,B=nodes[1].kanvas;
@@ -14490,7 +14515,14 @@ function size(){ $('restore79').hidden=!missing();$('size79').textContent=Object
 const observer=new IntersectionObserver(entries=>{
  for(const {target:e,isIntersecting} of entries)if(isIntersecting&&e.isConnected){observer.unobserve(e);e.paint(.52)}
 },{root:grid,rootMargin:'50px'});
-function visible(){for(const e of grid.children)observer.observe(e)}
+function visible(){
+ const bounds=grid.getBoundingClientRect();
+ for(const e of grid.children){
+  const rect=e.getBoundingClientRect();
+  if(rect.bottom>bounds.top&&rect.top<bounds.bottom){observer.unobserve(e);e.paint(.52)}
+  else observer.observe(e)
+ }
+}
 function append(){
  const start=grid.childElementCount;
  for(const x of rows.slice(start,start+40)){
@@ -14608,6 +14640,83 @@ return {open,clip,layer,composite,afterDraw,mix,live,missing,active,paintCard,li
 })();
 
 // END FLOW79
+menuUtama.push(tombolAlat('CC','Impor SRT',importCaptions80));alat.replaceChildren(...menuUtama);
+// Keyboard and frame controls are shared by Android and Windows.
+(()=>{
+ const jump=n=>{if(total()&&!working&&!restoring&&!window.scanning&&!window.dockOpen)
+  pindahKe((Math.round(waktu*30)+n)/30)};
+ for(const dir of [-1,1]){
+  const b=el2('button',{ariaLabel:dir<0?'Frame sebelumnya':'Frame berikutnya',onclick:()=>jump(dir)});
+  fontIcon(el2('span',{},b),dir<0?'f048':'f051');b.className='frame80';
+  $('play')[dir<0?'before':'after'](b)
+ }
+ el2('style',{textContent:'.frame80{min-width:30px!important;width:32px!important;padding:0!important;font-size:15px!important}#bar{gap:1px!important}main.tracking .frame80{display:none}@media(max-width:420px){#player #bar{padding-inline:3px!important}#bar button{min-width:30px!important;width:34px!important;padding:0!important}#jamku{font-size:10px!important;letter-spacing:0!important}}'},document.head);
+ addEventListener('keydown',e=>{
+  if(homeBlocked||restoring||working||window.scanning||window.dockOpen||!lembar.hidden||document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable=true]')||e.altKey)return;
+  const ctrl=e.ctrlKey||e.metaKey,key=e.key.toLowerCase();
+  const trigger=name=>[...(!aksi.hidden?aksi:aksiL).querySelectorAll('button')].find(b=>!b.hidden&&b.textContent.trim().endsWith(name))?.click();
+  const f=ctrl?{s:()=>saveProject().then(()=>alertKecil('Proyek tersimpan')).catch(err=>alertKecil(err.message)),z:()=> (e.shiftKey?redo:undo).click(),y:()=>redo.click(),b:()=>trigger('Belah'),e:()=>$('send76').click(),i:()=>gantiMedia(-1)}[key]:
+   {' ':()=>$('play').click(),arrowleft:()=>jump(e.shiftKey?-30:-1),arrowright:()=>jump(e.shiftKey?30:1),home:()=>pindahKe(0),end:()=>pindahKe(total()),delete:()=>trigger('Hapus'),'=':()=>zoom(PX*1.2),'-':()=>zoom(PX/1.2)}[key];
+  if(f){e.preventDefault();if(!e.repeat||key.startsWith('arrow'))f()}
+ })
+})();
+// Estimate camera translation using robust patch matches on low-res luma frames.
+async function stabilise80(job){
+ const v=document.createElement('video'),canvas=document.createElement('canvas');
+ const w=144,h=144,g=canvas.getContext('2d',{willReadFrequently:true});
+ canvas.width=w;canvas.height=h;v.muted=true;v.preload='auto';
+ const n=Math.max(3,Math.ceil(job.len*15)+1);
+ const path=[],buf=new ArrayBuffer(16+n*1084),data=new Float32Array(buf,16);
+ new Int32Array(buf,0,4).set([9,15,n,0]);
+ let last=null,x=0,y=0;
+ const median=a=>a.sort((l,r)=>l-r)[a.length>>1]||0;
+ function match(a,b){
+  const xs=[],ys=[];
+  for(let j=18;j<132;j+=22)for(let i=18;i<132;i+=22){
+   let best=Infinity,dx=0,dy=0;
+   const at=j*w+i;
+   if(Math.abs(a[at]-a[at+4])+Math.abs(a[at]-a[at+w*4])<12)continue;
+   for(let r=-7;r<=7;r++)for(let s=-7;s<=7;s++){
+    let diff=0;
+    for(let q=-4;q<=4&&diff<best;q+=2)for(let p=-4;p<=4;p+=2){
+     const k=at+q*w+p;diff+=Math.abs(a[k]-b[k+r*w+s])
+    }
+    if(diff<best){best=diff;dx=s;dy=r}
+   }
+   if(best<550){xs.push(dx);ys.push(dy)}
+  }
+  return xs.length<4?[0,0]:[median(xs),median(ys)]
+ }
+ function wait(event,start){return new Promise((ok,no)=>{
+  const timer=setTimeout(()=>finish(false),15000);
+  function finish(good){clearTimeout(timer);v.onloadeddata=v.onseeked=v.onerror=null;good?ok():no(Error('Gagal membaca video stabilizer'))}
+  v[event]=()=>finish(true);v.onerror=()=>finish(false);start()
+ })}
+ try{
+  await wait('onloadeddata',()=>v.src=M[job.m].el.src);
+  for(let i=0;i<n;i++){
+   if(job.cancelled)throw Error('Dibatalkan');
+   const t=job.from+job.len*i/(n-1);
+   if(i||t)await wait('onseeked',()=>v.currentTime=Math.min(t,Math.max(0,v.duration-.02)));
+   g.drawImage(v,0,0,w,h);
+   const rgba=g.getImageData(0,0,w,h).data,a=new Uint8Array(w*h);
+   for(let k=0;k<a.length;k++)a[k]=rgba[4*k+1];
+   if(last){const [dx,dy]=match(last,a);x+=dx;y+=dy}
+   last=a;path.push([x,y]);data[271*i]=t;
+   const pc=Math.floor(i*99/(n-1));if(job.p!==pc){job.p=pc;showQueue()}
+  }
+  for(let i=0;i<n;i++){
+   let X=0,Y=0,sum=0;
+   for(let j=Math.max(0,i-6);j<=Math.min(n-1,i+6);j++){
+    const k=7-Math.abs(i-j);X+=path[j][0]*k;Y+=path[j][1]*k;sum+=k
+   }
+   const shift=(a,b)=>Math.max(-.07,Math.min(.07,(a/sum-b)/w));
+   for(let p=i*271+1;p<(i+1)*271;p+=2){data[p]=shift(X,path[i][0]);data[p+1]=shift(Y,path[i][1])}
+  }
+  loadMesh(job.key,buf)
+ }finally{v.removeAttribute('src');v.load()}
+}
+
 label();tata();
 bootFlow();
 
