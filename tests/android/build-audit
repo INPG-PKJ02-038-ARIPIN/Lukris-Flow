@@ -1,0 +1,16 @@
+#!/bin/bash
+# From repo root after build.sh, pass both portrait files and a fresh output dir.
+set -eu
+root=$(pwd)
+mkdir -p "$3/assets"
+for id in 389 156; do
+ input=$1
+ if [ "$id" = 156 ]; then input=$2; fi
+ ffmpeg -nostdin -loglevel error -i "$input" -vf scale=180:320 -frames:v 18 -r 30 -c:v libx264 -an "$3/assets/$id.mp4"
+done
+cp tests/android/Audit.java "$3/"
+sed 's/name=".Check"/name="studio.lukris.camera.Audit"/' tests/android/AndroidManifest.xml >"$3/AndroidManifest.xml"
+sed 's|classpath "$A"|classpath "$A:$TARGET_CLASSES"|;s|Check.java|Audit.java|;s|d8 --lib|d8 --classpath "$TARGET_CLASSES" --lib|;s|lukris/check|lukris/camera|' tests/android/build >"$3/build"
+export TARGET_CLASSES="$root/classes"
+cd "$3"
+bash build

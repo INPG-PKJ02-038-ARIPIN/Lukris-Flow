@@ -33,17 +33,27 @@ public final class Codec {
   try{return worker.submit(()->{try{t.run();return true;}catch(Throwable e){android.util.Log.e("Lukris","Export",e);release(false);return false;}}).get(30,TimeUnit.SECONDS);}
   catch(Exception e){cancel();return false;}
  }
- boolean begin(int w,int h,int frames,int rate){
+ FrameClock clock;
+ static MediaFormat format(int w,int h,int rate,int fps){
+  MediaFormat f=MediaFormat.createVideoFormat("video/avc",w,h);
+  f.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+  f.setInteger(MediaFormat.KEY_BIT_RATE,rate);f.setInteger(MediaFormat.KEY_FRAME_RATE,fps);
+  f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);f.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
+  return f;
+ }
+ static String encoderFor(MediaFormat f){
+  return new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(f);
+ }
+ boolean begin(int w,int h,int frames,int rate,FrameClock timing){
   return call(()->{
    release(false);check(w>=2&&h>=2&&w<=1920&&h<=1920&&frames>0);
    width=w;height=h;n=frames;submitted=written=0;videoTrack=-1;
    mux=new MediaMuxer(part.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
-   MediaFormat f=MediaFormat.createVideoFormat("video/avc",w,h);
-   f.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-   f.setInteger(MediaFormat.KEY_BIT_RATE,rate);f.setInteger(MediaFormat.KEY_FRAME_RATE,30);
-   f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);f.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
-   codec=MediaCodec.createEncoderByType("video/avc");codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
+   clock=timing;opts.inBitmap=null;
+   MediaFormat f=format(w,h,rate,clock.fps);
+   String name=encoderFor(f);check(name!=null);
+   codec=MediaCodec.createByCodecName(name);codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
    input=codec.createInputSurface();codec.start();setupGL();
   });
  }
@@ -82,7 +92,7 @@ public final class Codec {
    drain(false);
    if(index==0)GLUtils.texImage2D(GL_TEXTURE_2D,0,b,0);else GLUtils.texSubImage2D(GL_TEXTURE_2D,0,0,0,b);
    glDrawArrays(GL_TRIANGLE_STRIP,0,4);check(glGetError()==GL_NO_ERROR);
-   check(EGLExt.eglPresentationTimeANDROID(display,surface,index*1000000000L/30));
+   check(EGLExt.eglPresentationTimeANDROID(display,surface,index*1000000000L/clock.fps));
    check(eglSwapBuffers(display,surface));submitted++;drain(false);
   });
  }
@@ -97,7 +107,7 @@ public final class Codec {
    try{
     if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){
      check(started);ByteBuffer buf=codec.getOutputBuffer(k);buf.position(info.offset);buf.limit(info.offset+info.size);
-     info.presentationTimeUs=(written*1000000L+15)/30;
+     info.presentationTimeUs=clock.us(written);
      mux.writeSampleData(videoTrack,buf,info);written++;
     }
    }finally{codec.releaseOutputBuffer(k,false);}

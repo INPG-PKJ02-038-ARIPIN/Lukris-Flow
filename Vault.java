@@ -83,29 +83,77 @@ public final class Vault {
    try{
     JSONObject row=new JSONObject();
     if(meta.length()>0&&meta.length()<100000)try{row=new JSONObject(new String(Files.readAllBytes(meta.toPath()),"UTF-8"));}catch(Exception ignored){}
-    row.put("id",dir.getName());row.put("time",draft.lastModified());out.put(row);
+    row.put("trash",new File(dir,".trash").exists());row.put("id",dir.getName());row.put("time",draft.lastModified());out.put(row);
    }catch(Exception ignored){}
   }
   return out.toString();
  }
  private File projectDir(String id)throws IOException{
   if(transferring||id==null||!id.matches("work[0-9a-f-]*"))throw new IOException();
-  File d=new File(app.getFilesDir(),id);
+  // Android may alias the files directory via /data/user/0 or /data/data.
+  File parent=app.getFilesDir().getCanonicalFile();
+  File d=new File(parent,id);
   if(!d.isDirectory()||!d.equals(d.getCanonicalFile()))throw new IOException();
   return d;
+ }
+ private volatile int copyStatus=1;
+ @JavascriptInterface public int copyStatus78(){return copyStatus;}
+ @JavascriptInterface public synchronized boolean trash78(String id,boolean trash){
+  try{
+   File dir=projectDir(id);
+   if(new File(dir,"job").exists()||new File(dir,"staging").exists())return false;
+   File marker=new File(dir,".trash");
+   if(trash)put(marker,new byte[]{1});else if(marker.exists()&&!marker.delete())return false;
+   return true;
+  }catch(Exception e){return false;}
+ }
+ @JavascriptInterface public synchronized boolean duplicate78(String id,String title){
+  if(copyStatus==0||title==null||title.isEmpty()||title.length()>56)return false;
+  try{
+   File src=projectDir(id);
+   if(!new File(src,"draft").isFile()||new File(src,"job").exists()||new File(src,"staging").exists())return false;
+   copyStatus=0;
+   new Thread(()->{
+    String token=UUID.randomUUID().toString();
+    File tmp=new File(app.getFilesDir(),"copy-"+token);
+    try{
+     if(!tmp.mkdir())throw new IOException();
+     for(File f:src.listFiles()){
+      String name=f.getName();
+      if(!valid(name)||!f.isFile()||name.matches("scan|format|tmode|[frs][0-9]+"))continue;
+      File dest=new File(tmp,name);
+      if(name.equals("card")||name.equals("draft")){
+       JSONObject doc=new JSONObject(new String(Files.readAllBytes(f.toPath()),"UTF-8"));
+       (name.equals("card")?doc:doc.getJSONObject("S")).put("name",title);
+       put(dest,doc.toString().getBytes("UTF-8"));
+      }else Files.copy(f.toPath(),dest.toPath());
+     }
+     if(!new File(tmp,"draft").isFile())throw new IOException();
+     move(tmp,new File(app.getFilesDir(),"work"+token));copyStatus=1;
+    }catch(Exception e){
+     File[] files=tmp.listFiles();if(files!=null)for(File f:files)f.delete();
+     tmp.delete();copyStatus=-1;
+    }
+   },"Flow-copy").start();return true;
+  }catch(Exception e){return false;}
  }
  @JavascriptInterface public synchronized boolean renameProject(String id,String title){
   try{
    File d=projectDir(id);
    title=title.trim();if(title.isEmpty()||title.length()>56)return false;
-   for(String key:new String[]{"staging","job","draft","card"}){
+   for(String key:new String[]{"draft","staging","job","card"}){
     File f=new File(d,key);if(!f.exists()&&!key.equals("card"))continue;
-    JSONObject data=f.exists()?new JSONObject(new String(Files.readAllBytes(f.toPath()),"UTF-8")):new JSONObject();
+    JSONObject data=new JSONObject();
+    if(f.length()>0){
+     try{data=new JSONObject(new String(Files.readAllBytes(f.toPath()),"UTF-8"));}
+     catch(JSONException bad){if(!key.equals("card"))continue;}
+    }
+    if(!key.equals("card")&&data.optJSONObject("S")==null)continue;
     (key.equals("card")?data:data.getJSONObject("S")).put("name",title);
     put(f,data.toString().getBytes("UTF-8"));
    }
    return true;
-  }catch(Exception e){return false;}
+  }catch(Exception e){android.util.Log.e("Lukris","Project rename failed",e);return false;}
  }
  @JavascriptInterface public synchronized boolean deleteProject(String id){
   try{

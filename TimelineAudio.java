@@ -7,12 +7,13 @@ import java.io.*;
 final class TimelineAudio {
  final MediaMuxer mux;
  final int n;
- final byte[] pcm=new byte[6400];
+ final FrameClock clock;byte[] pcm=new byte[0];
  int audioTrack;
- TimelineAudio(MediaMuxer mux,int frames){this.mux=mux;n=frames;}
+ TimelineAudio(MediaMuxer mux,int frames,FrameClock timing){this.mux=mux;n=frames;clock=timing;}
  static void check(boolean ok){if(!ok)throw new IllegalStateException("Audio timeline");}
  void frame(File cache,int index)throws IOException{
-  check(samples==index*1600L);
+  check(samples==clock.samples(index));
+  if(pcm.length!=clock.bytes(index))pcm=new byte[clock.bytes(index)];
   try(RandomAccessFile f=new RandomAccessFile(cache,"r")){
    long offset=f.length()-pcm.length;
    if(offset<2)throw new IOException("Missing PCM");
@@ -21,17 +22,17 @@ final class TimelineAudio {
   putPCM(pcm);
  }
  void finish(){
-  check(samples==1600L*n);
+  check(samples==clock.samples(n));
   // Some codecs only output the last partial AAC block with extra look-ahead.
   // The counter in pullAudio prevents any padding packets entering the MP4.
   // Flush delayed encoders before EOS. Only real timeline packets pass pullAudio.
-  long required=(n*1600L+1023)/1024;
+  long required=(clock.samples(n)+1023)/1024;
   byte[] silence=new byte[4096];
   for(int i=0;i<6 && blocks<required;i++)putPCM(silence);
   putPCM(null);
   android.util.Log.i("FlowExport","AAC blocks="+blocks+" expected="+required);
   check(blocks==required);
-  ai.set(0,0,(n*1000000L+15)/30,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+  ai.set(0,0,clock.us(n),MediaCodec.BUFFER_FLAG_END_OF_STREAM);
   mux.writeSampleData(audioTrack,ByteBuffer.allocateDirect(1),ai);
  }
  void close(){
@@ -73,7 +74,7 @@ final class TimelineAudio {
    try{
     if(ai.size>0&&(ai.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){
      if(discard>0)discard--;
-     else if(blocks*1024L<n*1600L){
+     else if(blocks*1024L<clock.samples(n)){
       ByteBuffer b=aac.getOutputBuffer(k);b.position(ai.offset);b.limit(ai.offset+ai.size);
       ai.presentationTimeUs=blocks*1024000000L/48000;blocks++;
       ai.flags &= ~MediaCodec.BUFFER_FLAG_END_OF_STREAM;

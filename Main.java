@@ -41,10 +41,16 @@ public class Main extends FlowScreen {
   super.onCreate(b);
   android.content.pm.PackageInfo pkg=WebView.getCurrentWebViewPackage();
   String version=pkg==null?"missing":pkg.packageName+"-"+pkg.versionName;
-  if(pkg==null||version.equals(getPreferences(0).getString("failedRenderer",""))){
+  // Retry at most once per launch. A previous failure must not lock out an updated editor.
+  boolean retry=getIntent().getBooleanExtra("retry78",false);
+  if(pkg==null){
    recover();return;
   }
-  web=new WebView(this);setContentView(web);web.setBackgroundColor(0xff121214);
+  try{web=new WebView(this);}catch(RuntimeException | LinkageError failure){
+   android.util.Log.e("Lukris","WebView initialization failed",failure);recover();return;
+  }
+  if(retry)web.setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+  setContentView(web);web.setBackgroundColor(0xff121214);
   web.setKeepScreenOn(true);WebSettings s=web.getSettings();
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(true);s.setMediaPlaybackRequiresUserGesture(false);
   scan=new Scan(getApplicationContext());web.addJavascriptInterface(scan,"LukrisScan");
@@ -60,8 +66,10 @@ public class Main extends FlowScreen {
     dead.destroy();
     if(dead==web){
      web=null;
-     if(info.didCrash())getPreferences(0).edit().putString("failedRenderer",version).apply();
-     if(!isFinishing()&&!isDestroyed())recover();
+     if(!isFinishing()&&!isDestroyed()){
+      if(retry)recover();
+      else {getIntent().putExtra("retry78",true);recreate();}
+     }
     }
     return true;
    }
@@ -82,6 +90,7 @@ public class Main extends FlowScreen {
     String[] types=p.getAcceptTypes();
     if(String.join(",",types).contains("*/*")||String.join(",",types).contains(".glb"))i.setType("*/*");
     else if(String.join(",",types).contains("audio")&&String.join(",",types).contains("image"))i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*","audio/*"});
+    else if(types.length==1&&types[0].equals("image/*"))i.setType("image/*");
     else if(types.length>0&&types[0].startsWith("video"))i.setType("video/*");
     else if(types.length>0&&types[0].startsWith("audio"))i.setType("audio/*");
     else i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
@@ -111,7 +120,7 @@ public class Main extends FlowScreen {
  }
  public void onBackPressed(){
   if(web==null){finish();return;}
-  web.evaluateJavascript("(()=>{if(window.dockOpen){cameraHost.shadowRoot.querySelector('#back').click();return true}if(!lembar.hidden){kl.querySelector('button').click();return true}if(pilih){pilih=null;tata();return true}if(window.flowBack&&window.flowBack())return true;return false})()",r->{if(!"true".equals(r))new AlertDialog.Builder(this).setMessage("Keluar dan tutup proyek ini?").setNegativeButton("Batal",null).setPositiveButton("Keluar",(d,i)->finish()).show();});
+  web.evaluateJavascript("(()=>{if(window.closeExport76?.())return true;if(document.querySelector('dialog[open]')){if(window.closeDialog78?.())return true}if(window.dockOpen){cameraHost.shadowRoot.querySelector('#back').click();return true}if(!lembar.hidden){kl.querySelector('button').click();return true}if(window.exitMenu78?.())return true;if(pilih){pilih=null;tata();return true}if(window.flowBack&&window.flowBack())return true;return false})()",r->{if(!"true".equals(r))new AlertDialog.Builder(this).setMessage("Keluar dan tutup proyek ini?").setNegativeButton("Batal",null).setPositiveButton("Keluar",(d,i)->finish()).show();});
  }
  protected void onDestroy(){if(scan!=null){speech.stop();detail.stop();stabilizer.stop();vault.closeSource();exporter.cancel();movie.destroy();scan.cancel();sink.finish(false);if(web!=null)web.destroy();}super.onDestroy();}
 }

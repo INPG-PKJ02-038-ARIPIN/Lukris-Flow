@@ -30,6 +30,7 @@ struct Mesh{
  int cols,rows,w,h,pass=0,count=0;
  float sigma;Mat prev,grid,path,total,mx,my;
  vector<float> times;
+ vector<int> cuts;
  vector<Mat> previousPyramid;Mat baseMap;
  Mesh(int W,int H,double fps):cols(H>=W?9:15),rows(H>=W?15:9),sigma(22*fps/30){
   double s=min(1.,720./min(W,H));w=round(W*s);h=round(H*s);
@@ -55,7 +56,7 @@ struct Mesh{
    goodFeaturesToTrack(prev(Rect(x,y,sx,sy)),pts,30,.01,8);
    for(auto a:pts)p.push_back(a+Point2f(x,y));
   }
-  if(p.size()<8){previousPyramid.clear();return zero;}
+  if(p.size()<8){cuts.push_back(count);previousPyramid.clear();return zero;}
   vector<uchar> ok,back;vector<float> err;
   // Reuse gradients in both directions and retain this frame for the next pair.
   vector<Mat> current;
@@ -66,8 +67,9 @@ struct Mesh{
   calcOpticalFlowPyrLK(current,previousPyramid,q,b,back,err,Size(21,21),1,TermCriteria(TermCriteria::COUNT|TermCriteria::EPS,20,.01),OPTFLOW_USE_INITIAL_FLOW);
   previousPyramid.swap(current);
   vector<Point2f> a,z,pr;
-  for(size_t j=0;j<p.size();j++)if(ok[j]&&back[j]&&norm(b[j]-p[j])<.6){a.push_back(p[j]);z.push_back(q[j]);}
-  if(a.size()<8)return zero;
+  for(size_t j=0;j<p.size();j++)if(ok[j]&&back[j]&&q[j].x>=0&&q[j].y>=0&&q[j].x<w&&q[j].y<h&&norm(b[j]-p[j])<.6){a.push_back(p[j]);z.push_back(q[j]);}
+  // Do not propagate smoothing across a loss of correspondence.
+  if(a.size()<8||a.size()*10<p.size()){cuts.push_back(count);return zero;}
   Mat hom=findHomography(a,z,RANSAC,3.);
   if(hom.empty()||!checkRange(hom))return zero;
   perspectiveTransform(a,pr,hom);
@@ -75,7 +77,11 @@ struct Mesh{
   vector<int> inliers;
   for(int j=0;j<int(a.size());j++)if(norm(z[j]-pr[j])<6)inliers.push_back(j);
   // A poorly supported perspective fit can bend the entire picture on a cut.
-  if(inliers.size()<8||inliers.size()*4<a.size())return zero;
+  if(inliers.size()<8||inliers.size()*4<a.size()){cuts.push_back(count);return zero;}
+  // Require spatial support before extrapolating a perspective warp.
+  unsigned coverage=0;
+  for(int j:inliers)coverage|=1u<<(int(a[j].x>=w*.5)+2*int(a[j].y>=h*.5));
+  if(__builtin_popcount(coverage)<3)return zero;
   vector<pair<float,int>> near;vector<float> u,v;near.reserve(inliers.size());
   for(int i=0;i<rows*cols;i++){
    Point2f orig=grid.ptr<Point2f>()[i],&delta=base.ptr<Point2f>()[i];
@@ -101,7 +107,14 @@ struct Mesh{
  }
  void finish(){
   if(count<3||(pass&&count!=total.rows))throw runtime_error("incomplete");
-  Mat corr=smooth(path,sigma,pass?.5:.6);
+  Mat corr=Mat::zeros(path.size(),path.type());
+  int start=0;
+  cuts.push_back(count);
+  for(int end:cuts){
+   if(end-start>=3)smooth(path.rowRange(start,end),sigma,pass?.5:.6).copyTo(corr.rowRange(start,end));
+   start=end;
+  }
+  cuts.clear();
   if(pass)total+=corr/1.18f;else total=corr;
   pass++;previousPyramid.clear();prev.release();path.release();count=0;
  }

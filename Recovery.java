@@ -29,6 +29,24 @@ public final class Recovery extends FlowScreen {
   status.setPadding(0,32,0,32);
   status.setText("WebView berhenti. Perbarui Android System WebView atau coba buka editor lagi. Proyek tersimpan tetap ada.\n\nMode ringan melakukan tracking dan ekspor satu video tanpa suara hingga 320 px. Pisahkan teks dengan koma untuk membaginya sepanjang video.");
   box.addView(status);
+  Button update=new Button(this);update.setText("Perbarui WebView");
+  update.setOnClickListener(v->{
+   android.content.pm.PackageInfo pkg=android.webkit.WebView.getCurrentWebViewPackage();
+   String name=pkg==null?"com.google.android.webview":pkg.packageName;
+   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id="+name)));}
+   catch(ActivityNotFoundException e){startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
+  });box.addView(update);
+  Button saved=new Button(this);saved.setText("Lihat proyek tersimpan");
+  saved.setOnClickListener(v->{
+   StringBuilder names=new StringBuilder();
+   File[] dirs=getFilesDir().listFiles();
+   if(dirs!=null)for(File dir:dirs)if(dir.getName().matches("work[0-9a-f-]*")&&new File(dir,"draft").exists()){
+    File f=new File(dir,"card");String projectTitle="Proyek tersimpan";
+    try{if(f.length()<100000)projectTitle=new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()),"UTF-8")).optString("name",projectTitle);}catch(Exception ignored){}
+    names.append(projectTitle).append("\n");
+   }
+   new android.app.AlertDialog.Builder(this).setTitle("Proyek di perangkat").setMessage(names.length()>0?names:"Belum ada proyek").setPositiveButton("Tutup",null).show();
+  });box.addView(saved);
   text=new EditText(this);text.setHint("SATU, LANGKAH, LAGI");
   text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(180)});
   box.addView(text);
