@@ -1,6 +1,13 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 7.9 (versi uji)](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-7.9.apk) · [Verifikasi SHA-256](SHA256SUMS)
+## Unduh Lukris Flow 8.0 untuk Android 10+
+
+- [APK universal · 74 MB](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-8.0.apk) untuk ARM64, ARMv7 dan x86-64. Pilih ini jika ragu.
+- [APK ARM64 · 42 MB](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-8.0-ARM64.apk) untuk perangkat ARM 64-bit.
+
+Pilih satu APK. Kedua file menggunakan tanda tangan yang sama dengan 7.9. [Verifikasi SHA-256](SHA256SUMS)
+
+Build 28 menambahkan kontrol satu frame dan impor SRT/VTT serta memperbarui pratinjau filter. Pengujian SIGTRAP pada emulator belum tuntas.
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
 
