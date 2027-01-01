@@ -1,6 +1,18 @@
 # Lukris Flow
  
-## Unduh Lukris Flow 8.0 untuk Android 10+
+## Unduh Lukris Flow 8.2
+
+- [APK universal · Android 10+](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-8.2.apk)
+- [EXE · Windows 10/11 x64](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-8.2-Windows-x64.exe)
+- [Verifikasi SHA-256](SHA256SUMS)
+
+Di Windows, klik penggaris atau klip untuk memindahkan playhead. Seret garis putih ke waktu yang diinginkan. Tekan **+** di samping nama timeline untuk membuat timeline lain. EXE memerlukan Microsoft Edge WebView2 Runtime. Auto Caption juga memerlukan Microsoft Visual C++ Redistributable x64.
+
+Buka **Efek suara** di Android atau **SFX** di Windows. Pilih ▶ untuk mendengarkan dan + untuk memasukkan efek ke posisi playhead. Volume awal 65%. Proyek menyimpan audio yang ditambahkan. Delapan efek tersedia tanpa internet, 92 lainnya diambil saat dipilih. Data katalog menggunakan GitHub API tanpa kunci pribadi. [Interface Sounds oleh Kenney](https://kenney.nl/assets/interface-sounds) berlisensi CC0, [konversi WAV oleh Calinou](https://github.com/Calinou/kenney-interface-sounds).
+
+Versi uji. Editor diuji melalui Chromium. EXE belum ditandatangani atau diuji di Windows. Uji perangkat Android dan penyelesaian SIGTRAP belum terkonfirmasi.
+
+## Arsip Android 8.0
 
 - [APK universal · 74 MB](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-8.0.apk) untuk ARM64, ARMv7 dan x86-64. Pilih ini jika ragu.
 - [APK ARM64 · 42 MB](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-8.0-ARM64.apk) untuk perangkat ARM 64-bit.
