@@ -58,6 +58,7 @@ public class Main extends FlowScreen {
   stabilizer=new Stabilizer(scan);web.addJavascriptInterface(stabilizer,"FlowStabilizer");
   detail=new Detail(scan);speech=new Speech(this,scan);web.addJavascriptInterface(detail,"FlowContact");web.addJavascriptInterface(speech,"FlowSpeech");
   movie=new Codec(scan);exporter=new Export(movie);web.addJavascriptInterface(exporter,"LukrisCodec");
+  web.addJavascriptInterface(new FlowAssets(getApplicationContext()),"FlowAssets");
   web.addJavascriptInterface(sink,"LukrisSave");
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean onRenderProcessGone(WebView dead,RenderProcessGoneDetail info){

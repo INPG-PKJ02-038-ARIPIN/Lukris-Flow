@@ -1,8 +1,21 @@
 # Lukris Flow
  
-[Unduh APK Lukris Flow 7.8.1 (versi uji)](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-7.8.1.apk) · [Verifikasi SHA-256](SHA256SUMS)
+[Unduh APK Lukris Flow 7.9 (versi uji)](https://raw.githubusercontent.com/INPG-PKJ02-038-ARIPIN/Lukris-Flow/main/releases/Lukris-Flow-7.9.apk) · [Verifikasi SHA-256](SHA256SUMS)
 
 Editor video Android 10+ berbasis WebView, Java, C++ dan OpenCV. Versi 6.7 menambahkan Auto Caption offline dan koreksi titik kontak untuk teks 3D pada sisi jalan.
+
+## Android 7.9 · Framekit · Build 27
+
+Pilih klip lalu buka **Framekit**. Panel berisi 290 filter, 1.568 animasi, 405 transisi, 433 efek, 454 template dan 38 preset audio. Pilihan animasi mengikuti jenis item dan fase Masuk, Loop atau Keluar. Untuk transisi, ketuk sambungan dua klip.
+
+- **Filter** tersedia offline. Geser penggaris waktu di panel untuk membandingkan hasil setiap filter pada posisi playhead. Ketuk kartu untuk menerapkannya pada klip, rentang atau proyek.
+- **Mata** memutar satu pratinjau Canvas pada kartu. Ketuk lagi untuk berhenti. Pratinjau tidak mengubah timeline.
+- **Panah unduh** mengambil paket perintah kecil dari GitHub. Aplikasi memeriksa SHA-256 dan menyimpan perintah item terpilih di cache. Ketuk kartunya untuk memakai animasi atau transisi.
+- **Bersihkan cache** menghapus unduhan animasi dan transisi. Proyek tetap menyimpan pilihan. Jika perlu, pilih **Unduh ulang aset proyek** sebelum ekspor. Filter bawaan tetap tersedia.
+
+Uji katalog di Chromium dengan `python tests/framekit79.py video.mp4 releases/Lukris-Flow-7.9.apk`. Gunakan video lebih dari tujuh detik. Opsi `LIVE=1` menguji unduhan GitHub. Uji ekspor dengan `python tests/export79.py pertama.mp4 kedua.mp4 musik.wav hasil.mp4`. Pengujian ini menjalankan editor web. Pengujian WebView dan MediaCodec secara penuh di Android masih diperlukan.
+
+Untuk membangun ulang setelah mengedit modul di folder `framekit`, jalankan `python framekit/assemble.py` sebelum `bash build.sh`. Katalog sumber dan kunci tidak diperlukan untuk merakit ulang editor dari data yang telah dikemas.
 
 ## Android 7.8.1 · Versi uji
 

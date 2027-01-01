@@ -34,11 +34,16 @@ with sync_playwright() as pw:
  with p.expect_file_chooser() as chooser:p.click('#cover76')
  chooser.value.set_files(sys.argv[2])
  p.wait_for_function('!!S.cover')
+ p.route("https://raw.githubusercontent.com/**",lambda r:r.fulfill(path="motion/v1/"+r.request.url.split("/")[-1],headers={"Access-Control-Allow-Origin":"*"},content_type="application/json"))
  ev('tambahTeks()')
  for i,val in enumerate([.3,.6,.2]):
   p.locator('#tkat button').nth(i).click()
   p.fill('#seconds76',str(val));p.locator('#seconds76').press('Tab')
-  p.locator('#tkartu .card').first.click()
+  p.locator('#tkartu button:text("Animasi · Framekit")').click()
+  p.fill('#dur79',str(val))
+  p.locator('#grid79 .down79').first.click()
+  p.wait_for_function("!document.querySelector('#grid79 .tile79:first-child .down79')")
+  p.locator('#grid79 .card').first.click()
  ev("playing=false;kl.querySelector('button').click();pindahKe(0)")
  assert ev("S.L[0].durations.join()==='0.3,0.6,0.2'")
  drag('#gulung .pita.dipilih .kanan',60,False)
@@ -51,10 +56,11 @@ with sync_playwright() as pw:
  assert ev('Math.abs(waktu-2)<.01 && Math.abs(gulung.scrollLeft-2*PX)<=1')
  assert ev("""()=>{
  const l=S.L[0];l.lama=12;
- const at=t=>phase76(t,l.lama,l.phases,l.durations);
+ const at=t=>phase76(t,l.lama,l.moves79,l.times79);
  return at(0)[0]===0&&at(.4)[0]===1&&at(3.21)[0]===1&&at(11.99)[0]===2&&Math.abs(at(.45)[1]-at(1.05)[1])<.001
  }""")
  ev("tata();pindahKe(0);bukaLembar('filter')")
+ p.click('#classic79')
  p.wait_for_selector('#filters .card:nth-child(31)')
  for name in ['Alam','Potret','Film','Malam']:
   p.click('#filterTabs76 button:text("'+name+'")')
@@ -64,6 +70,6 @@ with sync_playwright() as pw:
  ev("kl.querySelector('button').click()")
  p.click('#flowReturn');p.wait_for_selector('.flowCard .cover img')
  p.reload();p.click('.flowCard');p.wait_for_function('!!S.cover')
- assert ev("S.fl.k===30&&S.L[0].durations[1]===.6&&S.L[0].phases[2][0]==='Keluar'")
+ assert ev("S.fl.k===30&&S.L[0].durations[1]===.6&&flow79.list.find(x=>x.key===S.L[0].moves79[2]).phase==='Keluar'")
  assert not errors,errors
  print("OK")
