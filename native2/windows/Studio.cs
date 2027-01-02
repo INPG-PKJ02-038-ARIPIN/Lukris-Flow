@@ -49,14 +49,14 @@ public class Session{
 }
 class Entry{
  [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] static void Boot(){new Application().Run(new Studio());}
- [STAThread] public static void Main(){
+ [STAThread] public static void Main(){InstallResolver();Boot();}
+ public static void InstallResolver(){
   AppDomain.CurrentDomain.AssemblyResolve+=(sender,e)=>{
    if(new AssemblyName(e.Name).Name!="MediaFoundation")return null;
    using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("MediaFoundation.dll")){
     byte[] data=new byte[s.Length];using(var reader=new BinaryReader(s))return Assembly.Load(reader.ReadBytes(data.Length));
    }
   };
-  Boot();
  }
 }
 class Studio:Window{

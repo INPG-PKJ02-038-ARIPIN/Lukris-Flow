@@ -5,10 +5,11 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Threading;
 class Smoke{
- [STAThread] static int Main(){
+ [STAThread] static int Main(){Entry.InstallResolver();return Test();}
+ [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] static int Test(){
   try{
    Console.WriteLine("Creating WPF application");var app=new Application();
-   var w=new Studio();Console.WriteLine("Window initialized"); w.Show();w.UpdateLayout();Native.Start();
+   var w=new Studio();Console.WriteLine("Window initialized"); w.Show();w.UpdateLayout();
    Console.WriteLine("WPF launched");
    var cwd=Path.GetTempPath();string png=Path.Combine(cwd,"testflow.png"),mp4=Path.Combine(cwd,"testflow.mp4");
    var vis=new DrawingVisual();using(var ctx=vis.RenderOpen()){

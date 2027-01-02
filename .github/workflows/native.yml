@@ -62,6 +62,9 @@ jobs:
           Get-Item "$env:windir/System32/mfplat.dll" -ErrorAction SilentlyContinue
           ./native2/windows/build.ps1
   device:
+    concurrency:
+      group: native-device-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 13
     steps:
