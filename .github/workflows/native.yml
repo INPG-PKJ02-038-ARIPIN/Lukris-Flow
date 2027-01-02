@@ -83,4 +83,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: UI-${{ github.run_number }}
-          path: native2/out/home.png
+          path: native2/out/*.png

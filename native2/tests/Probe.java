@@ -43,6 +43,9 @@ public class Probe extends Instrumentation {
    runOnMainSync(()->activity.open("video",q));Thread.sleep(1800);
    runOnMainSync(()->{activity.seek(500);activity.split();});Thread.sleep(1200);
    if(q.clips.size()!=2||!activity.ready)throw new Exception("clip split or preview");
+   try(FileOutputStream file=new FileOutputStream(new File(ctx.getCacheDir(),"editor.png"))){
+    getUiAutomation().takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,file);
+   }
    engine.run(ctx,q,480,3000000,n->{});
    result.putString("result","FLOW_OK");finish(Activity.RESULT_OK,result);
   }catch(Throwable e){result.putString("error",android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,result);}
