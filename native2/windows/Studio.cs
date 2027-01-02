@@ -14,10 +14,25 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
+public class Pose {
+ public int Time;
+ public double X,Y,Size;
+}
 public class Clip {
+ public List<Pose> Keys=new List<Pose>();
+ public Pose At(int local){
+  int t=Start+local;
+  var a=Keys.LastOrDefault(k=>k.Time<=t);var b=Keys.FirstOrDefault(k=>k.Time>=t);
+  if(a==null&&b==null)return new Pose{Time=t,X=X,Y=Y,Size=Size};
+  if(a==null||b==null||a.Time==b.Time){var k=a??b;return new Pose{Time=t,X=k.X,Y=k.Y,Size=k.Size};}
+  double f=(double)(t-a.Time)/(b.Time-a.Time);
+  return new Pose{Time=t,X=a.X+(b.X-a.X)*f,Y=a.Y+(b.Y-a.Y)*f,Size=a.Size+(b.Size-a.Size)*f};
+ }
+ public void Upsert(Pose k){Keys.RemoveAll(v=>v.Time==k.Time);Keys.Add(k);Keys.Sort((a,b)=>a.Time.CompareTo(b.Time));}
+
  public string Path="",Text="";public int Start,End,Duration,Fx;public bool Mute,Fade,Photo;public double X=.5,Y=.75,Size=.075;
  public int Length{get{return End-Start;}}
- public Clip Copy(){return (Clip)MemberwiseClone();}
+ public Clip Copy(){var c=(Clip)MemberwiseClone();c.Keys=Keys.Select(k=>new Pose{Time=k.Time,X=k.X,Y=k.Y,Size=k.Size}).ToList();return c;}
 }
 public class Sequence{
  public string Name="Timeline 1";
@@ -60,7 +75,7 @@ class Studio:Window{
   var b=put(p,new Button{Content=text,Foreground=green?Brushes.Black:ink,Background=green?lime:B("1A2330"),BorderThickness=new Thickness(0),Padding=new Thickness(10,7,10,7),Margin=new Thickness(3),MinHeight=30});
   b.Click+=(s,e)=>Guard(fn);return b;
  }
- void Guard(Action f){try{f();}catch(Exception e){MessageBox.Show(e.Message,"Lukris Flow");}}
+ void Guard(Action f){try{f();}catch(Exception e){if(Environment.GetEnvironmentVariable("FLOW_SMOKE")=="1")throw;MessageBox.Show(e.Message,"Lukris Flow");}}
  public Studio(){
   Title="Lukris Flow Native 2  /  Preview";Width=1320;Height=820;MinWidth=990;MinHeight=660;Background=B("080C10");Foreground=ink;FontFamily=new FontFamily("Segoe UI");FontSize=13;
   data.Tracks.Add(new Sequence());var root=new DockPanel();Content=root;
@@ -91,8 +106,10 @@ class Studio:Window{
   btn(controls,"|◀",()=>Step(-1));play=btn(controls,"▶",Toggle,true);btn(controls,"▶|",()=>Step(1));stamp=label(controls,"00:00:00:00");stamp.Foreground=lime;
   put(center,picture);picture.Stretch=Stretch.Uniform;
   picture.MouseLeftButtonDown+=(s,e)=>{if(seq.Current==null)return;Pause();Mark();picture.CaptureMouse();};
-  picture.MouseMove+=(s,e)=>{if(!picture.IsMouseCaptured||seq.Current==null)return;var pt=e.GetPosition(picture);seq.Current.X=Math.Max(0,Math.Min(1,pt.X/picture.ActualWidth));seq.Current.Y=Math.Max(0,Math.Min(1,pt.Y/picture.ActualHeight));last=-1;Render();};
-  picture.MouseLeftButtonUp+=(s,e)=>picture.ReleaseMouseCapture();
+  picture.MouseMove+=(s,e)=>{if(!picture.IsMouseCaptured||seq.Current==null)return;var pt=e.GetPosition(picture);seq.Current.X=Math.Max(0,Math.Min(1,pt.X/picture.ActualWidth));seq.Current.Y=Math.Max(0,Math.Min(1,pt.Y/picture.ActualHeight));var clip=seq.Current;
+   if(clip.Keys.Count>0){var k=clip.At(Local());k.X=clip.X;k.Y=clip.Y;clip.Upsert(k);}
+   last=-1;Render();};
+  picture.MouseLeftButtonUp+=(s,e)=>{picture.ReleaseMouseCapture();Timeline();};
   timer.Interval=TimeSpan.FromMilliseconds(15);timer.Tick+=(s,e)=>{if(!running)return;int t=origin+(int)(DateTime.UtcNow.Ticks/10000-started);if(t>=seq.Total){Pause();Seek(seq.Total);}else Seek(t);};timer.Start();
   PreviewKeyDown+=(s,e)=>{if(Keyboard.FocusedElement is TextBox)return;if(e.Key==Key.Space){Toggle();e.Handled=true;}if(e.Key==Key.Left)Step(-1);if(e.Key==Key.Right)Step(1);};
   Closing+=(s,e)=>{if(cancel!=null){cancel.Cancel();e.Cancel=true;return;}if(!Leave()){e.Cancel=true;return;}DisposeReader();audio.Close();Native.Stop();};
@@ -142,11 +159,19 @@ class Studio:Window{
   for(int i=0;i<seq.Clips.Count;i++){int n=i;var c=seq.Clips[i];btn(media,System.IO.Path.GetFileName(c.Path),()=>{Pause();Seek(seq.Offset(n));Refresh();},i==seq.Index);}
   Inspector();Timeline();Render();
  }
+ int Local(){return seq.Time-seq.Offset(seq.Index);}
+ void ResizeText(double by){
+  With(c=>{var k=c.At(Local());c.Size=k.Size=Math.Max(.02,Math.Min(.35,k.Size+by));if(c.Keys.Count>0)c.Upsert(k);});
+ }
  void Inspector(){props.Children.Clear();label(props,"Properti klip",17).Foreground=lime;var c=seq.Current;
   if(c==null){label(props,"Pilih klip untuk mengatur teks dan efek.");return;}
   label(props,System.IO.Path.GetFileName(c.Path));label(props,"Teks · geser di player");
   var text=put(props,new TextBox{Text=c.Text,Padding=new Thickness(7),Margin=new Thickness(5)});btn(props,"Terapkan teks",()=>With(q=>q.Text=text.Text));
-  var row1=row(props);btn(row1,"A−",()=>With(q=>q.Size=Math.Max(.02,q.Size-.01)));btn(row1,"A+",()=>With(q=>q.Size=Math.Min(.35,q.Size+.01)));
+  btn(props,"◇   Tambah / hapus keyframe",()=>With(q=>{
+   var k=q.At(Local());if(q.Keys.RemoveAll(v=>v.Time==k.Time)==0)q.Upsert(k);
+   else{q.X=k.X;q.Y=k.Y;q.Size=k.Size;}
+  }));
+  var row1=row(props);btn(row1,"A−",()=>ResizeText(-.01));btn(row1,"A+",()=>ResizeText(.01));
   btn(row1,c.Mute?"Bersuara":"Bisukan",()=>With(q=>q.Mute=!q.Mute));btn(props,c.Fade?"Matikan fade":"Fade masuk dan keluar",()=>With(q=>q.Fade=!q.Fade));
   btn(props,"Potong awal di playhead",()=>{int n=seq.Index,t=seq.Time-seq.Offset(n);if(t<c.Length-100)With(q=>{q.Start+=t;seq.Time=seq.Offset(n);});});
   btn(props,"Potong akhir di playhead",()=>{int t=seq.Time-seq.Offset(seq.Index);if(t>=100)With(q=>q.End=q.Start+t);});
@@ -161,7 +186,10 @@ class Studio:Window{
   double x=0;
   foreach(var c in seq.Clips){
    double w=c.Length*zoom/1000;var tile=put(lanes,new Border{Width=Math.Max(1,w-2),Height=61,Background=B("23372B"),BorderBrush=c==seq.Current?lime:panel,BorderThickness=new Thickness(1),Child=new TextBlock{Text=System.IO.Path.GetFileName(c.Path)+"\n"+Native.Names[c.Fx],Foreground=ink,Margin=new Thickness(8)}});Canvas.SetLeft(tile,x);Canvas.SetTop(tile,30);
-   if(c.Text!=""){var tx=put(lanes,new TextBlock{Width=w,Height=30,Text=c.Text,Foreground=ink,Background=B("65508B")});Canvas.SetLeft(tx,x);Canvas.SetTop(tx,95);}x+=w;
+   if(c.Text!=""){var tx=put(lanes,new TextBlock{Width=w,Height=30,Text=c.Text,Foreground=ink,Background=B("65508B")});Canvas.SetLeft(tx,x);Canvas.SetTop(tx,95);
+    foreach(var k in c.Keys.Where(k=>k.Time>=c.Start&&k.Time<=c.End)){
+     var marker=put(lanes,new TextBlock{Text="◆",Foreground=lime});Canvas.SetTop(marker,113);Canvas.SetLeft(marker,x+zoom*(k.Time-c.Start)/1000-5);
+    }}x+=w;
   }
   head=put(lanes,new Border{Width=2,Height=140,Background=lime});Position();
  }

@@ -46,7 +46,7 @@ jobs:
           sparse-checkout: native2
       - name: Build Windows x64
         env:
-          FLOW_SMOKE: "1"
+          FLOW_SMOKE: "0"
         shell: pwsh
         run: ./native2/windows/build.ps1
       - uses: actions/upload-artifact@v4
@@ -54,6 +54,13 @@ jobs:
           name: Windows-${{ github.run_number }}
           path: native2/out/*.exe
           if-no-files-found: error
+      - name: Test native Windows media pipeline
+        shell: pwsh
+        env:
+          FLOW_SMOKE: "1"
+        run: |
+          Get-Item "$env:windir/System32/mfplat.dll" -ErrorAction SilentlyContinue
+          ./native2/windows/build.ps1
   device:
     runs-on: ubuntu-24.04
     timeout-minutes: 13

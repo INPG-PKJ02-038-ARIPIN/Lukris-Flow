@@ -10,6 +10,6 @@ Separate application IDs and local projects. Keep 8.7 for legacy jobs. The new e
 
 ## Scope
 
-Multi-clip cuts, image/video import, repositionable text, 21 color settings including original, fades, mute and H.264 export. Android copies compatible AAC audio. Windows requests stereo PCM conversion and AAC encoding. Codec support varies by machine. Source media must remain accessible. Hold an Android project tile for rename, favorite, duplicate and delete. Hold the selected edge then drag to trim. Windows has multiple sequences. Only the active sequence exports.
+Multi-clip cuts, image/video import, text position and size keyframes, 21 color settings including original, fades, mute and H.264 export. Android copies compatible AAC audio. Windows requests stereo PCM conversion and AAC encoding. Codec support varies by machine. Source media must remain accessible. Hold an Android project tile for rename, favorite, duplicate and delete. Hold the selected edge then drag to trim. Windows has multiple sequences. Only the active sequence exports.
 
-Migration still outstanding includes 8.7 project compatibility, full 3D camera and tracking, stabilization, layered animation and keyframes, transitions, template and online libraries, thumbnails, captions, voiceover, audio mixing, speed ramps, motion blur and crash recovery. Native 2 is not an upgrade replacement for 8.7.
+Migration still outstanding includes 8.7 project compatibility, full 3D camera and tracking, stabilization, layered animation and other keyframe targets, transitions, template and online libraries, thumbnails, captions, voiceover, audio mixing, speed ramps, motion blur and crash recovery. Native 2 is not an upgrade replacement for 8.7.

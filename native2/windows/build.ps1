@@ -20,7 +20,8 @@ try {
   $test=Join-Path $tmp.FullName 'Smoke.exe'
   & $csc /nologo /noconfig /nostdlib+ /target:exe /main:Smoke /platform:x64 /codepage:65001 @refs "/reference:$dll" "/out:$test" Studio.cs Native.cs "$PSScriptRoot\..\tests\Smoke.cs"
   if ($LASTEXITCODE -ne 0){throw 'Smoke compile failed'}
-  & $test
-  if ($LASTEXITCODE -ne 0){throw 'Smoke test failed'}
+  $proc=Start-Process -FilePath $test -NoNewWindow -PassThru
+  if (!$proc.WaitForExit(60000)) { $proc.Kill(); throw 'Smoke timeout after 60s' }
+  if ($proc.ExitCode -ne 0){throw 'Smoke test failed'}
  }
 } finally {Remove-Item -Recurse -Force $tmp.FullName}

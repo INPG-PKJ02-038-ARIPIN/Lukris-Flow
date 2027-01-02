@@ -20,9 +20,9 @@ public class Probe extends Instrumentation {
    try(FileOutputStream out=new FileOutputStream(src)){im.compress(Bitmap.CompressFormat.PNG,100,out);}
    Project p=new Project();p.portrait=false;
    for(int i=0;i<2;i++){
-    Project.Clip c=new Project.Clip();c.photo=true;c.uri=Uri.fromFile(src).toString();c.fx=i;c.duration=c.end=500;c.text="Lukris";p.clips.add(c);
+    Project.Clip c=new Project.Clip();c.photo=true;c.uri=Uri.fromFile(src).toString();c.fx=i;c.duration=c.end=500;c.text="Lukris";c.keys.put(0,new float[]{0,.8f,.06f});c.keys.put(500,new float[]{1,.8f,.06f});p.clips.add(c);
    }
-   if(p.at(499)!=0||p.at(500)!=1||new Project(p.save()).total()!=1000)throw new Exception("timeline");
+   if(p.at(499)!=0||p.at(500)!=1||new Project(p.save()).total()!=1000||Math.abs(new Project(p.save()).clips.get(0).pose(250)[0]-.5f)>.001)throw new Exception("timeline");
    runOnMainSync(()->activity.open("test",p));Thread.sleep(650);
    NativeExport engine=new NativeExport();
    engine.run(ctx,p,480,3000000,n->{});

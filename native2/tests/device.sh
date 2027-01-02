@@ -10,11 +10,12 @@ cd native2
 cp tests/Probe.java android/
 sed -i '/<uses-sdk/a\ <instrumentation android:name="studio.lukris.camera.Probe" android:targetPackage="studio.lukris.flowstudio"/>' android/AndroidManifest.xml
 bash android/build.sh
-timeout 150 adb wait-for-device
-for i in {1..100};do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
-adb install out/*.apk
-adb shell am instrument -w studio.lukris.flowstudio/studio.lukris.camera.Probe | tee "$RUNNER_TEMP/probe.txt"
+timeout 100 adb wait-for-device
+for i in {1..70};do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
+timeout 40 adb install out/*.apk
+timeout 90 adb shell am instrument -w studio.lukris.flowstudio/studio.lukris.camera.Probe | tee "$RUNNER_TEMP/probe.txt"
 grep -q FLOW_OK "$RUNNER_TEMP/probe.txt"
+adb shell am force-stop studio.lukris.flowstudio
 adb shell am start -n studio.lukris.flowstudio/studio.lukris.camera.Studio
 sleep 2
 adb exec-out screencap -p > out/home.png

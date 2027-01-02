@@ -13,16 +13,40 @@ final class Project {
  }
  static class Clip {
   String uri="",text="";int from,end,duration,fx;boolean photo,mute,fade;float x=.5f,y=.73f,size=.077f;
+  TreeMap<Integer,float[]> keys=new TreeMap<>();
+  float[] pose(int local){
+   if(keys.isEmpty())return new float[]{x,y,size};
+   int at=from+local;
+   Map.Entry<Integer,float[]> a=keys.floorEntry(at),b=keys.ceilingEntry(at);
+   if(a==null)return b.getValue();
+   if(b==null||a.getKey().equals(b.getKey()))return a.getValue();
+   float v=(at-a.getKey())/(float)(b.getKey()-a.getKey());
+   float[] result=new float[3];
+   for(int i=0;i<3;i++)result[i]=a.getValue()[i]*(1-v)+b.getValue()[i]*v;
+   return result;
+  }
+  JSONArray frames()throws Exception{
+   JSONArray list=new JSONArray();
+   for(Map.Entry<Integer,float[]> e:keys.entrySet()){
+    float[] f=e.getValue();list.put(new JSONArray().put(e.getKey()).put(f[0]).put(f[1]).put(f[2]));
+   }
+   return list;
+  }
   int len(){return end-from;}
-  JSONObject json()throws Exception{return new JSONObject().put("uri",uri).put("photo",photo).put("from",from).put("end",end).put("duration",duration).put("text",text).put("x",x).put("y",y).put("size",size).put("fx",fx).put("mute",mute).put("fade",fade);}
+  JSONObject json()throws Exception{return new JSONObject().put("keys",frames()).put("uri",uri).put("photo",photo).put("from",from).put("end",end).put("duration",duration).put("text",text).put("x",x).put("y",y).put("size",size).put("fx",fx).put("mute",mute).put("fade",fade);}
   Clip(){}
-  Clip(JSONObject j)throws Exception{uri=j.getString("uri");photo=j.getBoolean("photo");from=j.getInt("from");end=j.getInt("end");duration=j.getInt("duration");fx=j.getInt("fx");text=j.getString("text");mute=j.optBoolean("mute");fade=j.optBoolean("fade");x=(float)j.optDouble("x",.5);y=(float)j.optDouble("y",.73);size=(float)j.optDouble("size",.077);}
+  Clip(JSONObject j)throws Exception{uri=j.getString("uri");photo=j.getBoolean("photo");from=j.getInt("from");end=j.getInt("end");duration=j.getInt("duration");fx=j.getInt("fx");text=j.getString("text");mute=j.optBoolean("mute");fade=j.optBoolean("fade");x=(float)j.optDouble("x",.5);y=(float)j.optDouble("y",.73);size=(float)j.optDouble("size",.077);
+   JSONArray frames=j.optJSONArray("keys");
+   if(frames!=null)for(int i=0;i<frames.length();i++){
+    JSONArray f=frames.getJSONArray(i);keys.put(f.getInt(0),new float[]{(float)f.getDouble(1),(float)f.getDouble(2),(float)f.getDouble(3)});
+   }
+  }
   void overlay(Canvas c,int w,int h,int t){
    Paint p=new Paint(3);
    if(!text.isEmpty()){
-    p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(size*w);
+    p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);float[] f=pose(t);p.setTextSize(f[2]*w);
     p.setColor(Color.WHITE);p.setShadowLayer(w*.012f,0,2,Color.BLACK);
-    c.drawText(text,w*x,h*y,p);
+    c.drawText(text,w*f[0],h*f[1],p);
    }
    if(fade){p.reset();p.setColor(Color.BLACK);p.setAlpha(Math.max(0,Math.min(255,255-Math.min(t,len()-t)*255/350)));c.drawRect(0,0,w,h,p);}
   }

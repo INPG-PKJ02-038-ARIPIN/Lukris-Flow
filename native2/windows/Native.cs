@@ -92,7 +92,7 @@ static class Native{
    var visual=new DrawingVisual();
    using(var g=visual.RenderOpen()){
     var area=new Rect(0,0,w,h);g.DrawRectangle(Brushes.Black,null,area);g.DrawImage(BitmapSource.Create(x,y,96,96,PixelFormats.Bgr32,null,raw,x*4),new Rect((w-x)/2,(h-y)/2,x,y));
-    if(c.Text!=""){var f=new FormattedText(c.Text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI Bold"),w*c.Size,Brushes.White,1.0);g.DrawText(f,new Point(w*c.X-f.Width/2,h*c.Y-f.Baseline));}
+    if(c.Text!=""){var key=c.At(t);var f=new FormattedText(c.Text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI Bold"),w*key.Size,Brushes.White,1.0);g.DrawText(f,new Point(w*key.X-f.Width/2,h*key.Y-f.Baseline));}
     if(c.Fade){g.PushOpacity(Math.Max(0,Math.Min(1,1-Math.Min(t,c.Length-t)/350d)));g.DrawRectangle(Brushes.Black,null,area);g.Pop();}
    }
    var result=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);result.Render(visual);result.Freeze();return result;

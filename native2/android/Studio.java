@@ -120,7 +120,11 @@ public class Studio extends FlowScreen {
     if(e.getAction()==0){stop();checkpoint();}
     q.x=Math.max(0,Math.min(1,e.getX()/getWidth()));q.y=Math.max(0,Math.min(1,e.getY()/getHeight()));
     if(snap&&Math.abs(q.x-.5)<.025)q.x=.5f;if(snap&&Math.abs(q.y-.5)<.025)q.y=.5f;
-    invalidate();if(e.getAction()==1)save();return true;
+    if(!q.keys.isEmpty()){
+     float currentSize=q.pose(local())[2];
+     q.keys.put(q.from+local(),new float[]{q.x,q.y,currentSize});
+    }
+    invalidate();if(e.getAction()==1){save();track.invalidate();}return true;
    }
   };stage.addView(overlay);
   texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){
@@ -130,9 +134,9 @@ public class Studio extends FlowScreen {
    public void onSurfaceTextureSizeChanged(SurfaceTexture s,int w,int h){transform();}
   });
   LinearLayout bar=add(root,line(true),-1,43,0);bar.setBackgroundColor(PANEL);
-  String[] icons={"↶","↷","✂","×","▶","◀","▶|","∩","⛶"};
-  Runnable[] tasks={()->history(true),()->history(false),this::split,this::delete,this::toggle,()->step(-1),()->step(1),()->{snap=!snap;msg(snap?"Magnet aktif":"Magnet nonaktif");},()->{full=!full;editor();}};
-  for(int i=0;i<icons.length;i++){TextView b=add(bar,button(icons[i],tasks[i]),0,40,1);b.setBackgroundColor(PANEL);b.setTextSize(16);if(i==4){play=b;b.setTextColor(LIME);}if(i==7&&snap)on(b);}
+  String[] icons={"◇","↶","↷","✂","×","▶","◀","▶|","∩","⛶"};
+  Runnable[] tasks={this::keyframe,()->history(true),()->history(false),this::split,this::delete,this::toggle,()->step(-1),()->step(1),()->{snap=!snap;msg(snap?"Magnet aktif":"Magnet nonaktif");},()->{full=!full;editor();}};
+  for(int i=0;i<icons.length;i++){TextView b=add(bar,button(icons[i],tasks[i]),0,40,1);b.setBackgroundColor(PANEL);b.setTextSize(16);if(i==5){play=b;b.setTextColor(LIME);}if(i==8&&snap)on(b);}
   time=add(root,label("",12,LIME),-1,24,0);
   track=new Track();if(!full){
    root.addView(track,new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().heightPixels*.29)));
@@ -187,7 +191,21 @@ public class Studio extends FlowScreen {
   ui.postDelayed(this,playing?16:160);
  }};
  void edit(java.util.function.Consumer<Project.Clip> f){Project.Clip c=current();if(c==null){msg("Tambahkan media dulu");return;}stop();checkpoint();f.accept(c);refresh();}
- void text(){stop();if(current()==null){pick();return;}menu("Teks",new String[]{"Tulis teks","Perbesar","Perkecil","Hapus teks"},i->{if(i==0)ask("Teks",current().text,this::setText);if(i==1||i==2)edit(c->c.size=Math.max(.02f,Math.min(.45f,c.size+(i==1?.01f:-.01f))));if(i==3)setText("");});}
+ int local(){return pos-p.start(p.at(pos));}
+ void keyframe(){
+  stop();Project.Clip c=current();
+  if(c==null||c.text.isEmpty()){msg("Tambahkan teks terlebih dahulu");return;}
+  int t=local(),k=c.from+t;float[] f=c.pose(t);checkpoint();
+  if(c.keys.containsKey(k)){
+   c.keys.remove(k);c.x=f[0];c.y=f[1];c.size=f[2];msg("Keyframe dihapus");
+  }else{c.keys.put(k,f);msg("Keyframe disimpan · geser teks di waktu lain");}
+  drawUI();save();
+ }
+ void resizeText(int i){
+  edit(c->{float[] f=c.pose(local());c.size=Math.max(.02f,Math.min(.45f,f[2]+(i==1?.01f:-.01f)));
+   if(!c.keys.isEmpty())c.keys.put(c.from+local(),new float[]{f[0],f[1],c.size});});
+ }
+ void text(){stop();if(current()==null){pick();return;}menu("Teks",new String[]{"Tulis teks","Perbesar","Perkecil","Hapus teks"},i->{if(i==0)ask("Teks",current().text,this::setText);if(i==1||i==2)resizeText(i);if(i==3)setText("");});}
  void setText(String s){edit(c->c.text=s);}
  void mute(){edit(c->{c.mute=!c.mute;msg(c.mute?"Audio dibisukan":"Audio aktif");});}
  void fade(){edit(c->{c.fade=!c.fade;msg(c.fade?"Fade masuk dan keluar":"Fade nonaktif");});}
@@ -250,7 +268,9 @@ public class Studio extends FlowScreen {
     if(end>0&&x<getWidth()){
      pen.setColor(i==p.at(pos)?0xff334720:0xff223042);c.drawRoundRect(x,dp(30),end-1,dp(86),dp(5),dp(5),pen);
      c.save();c.clipRect(x,dp(30),end-1,dp(86));drawText(c,(q.photo?"Foto ":"Video ")+(i+1),x+dp(8),51,WHITE);drawText(c,Project.names[q.fx]+(q.mute?" · bisu":""),x+dp(8),70,LIME);c.restore();
-     if(!q.text.isEmpty()){pen.setColor(0xff614880);c.drawRect(x,dp(89),end-1,dp(120),pen);drawText(c,q.text,Math.max(0,x)+dp(5),109,WHITE);}
+     if(!q.text.isEmpty()){pen.setColor(0xff614880);c.drawRect(x,dp(89),end-1,dp(120),pen);c.save();c.clipRect(x,dp(89),end,dp(121));drawText(c,q.text,Math.max(0,x)+dp(5),109,WHITE);
+      for(int frame:q.keys.keySet())drawText(c,"◆",x+(frame-q.from)*scale/1000-dp(4),119,LIME);
+      c.restore();}
     }
     i++;x=end;
    }

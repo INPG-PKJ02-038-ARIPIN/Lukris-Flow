@@ -7,8 +7,8 @@ using System.Threading;
 class Smoke{
  [STAThread] static int Main(){
   try{
-   var app=new Application();
-   var w=new Studio();w.Show();w.UpdateLayout();
+   Console.WriteLine("Creating WPF application");var app=new Application();
+   var w=new Studio();Console.WriteLine("Window initialized"); w.Show();w.UpdateLayout();Native.Start();
    Console.WriteLine("WPF launched");
    var cwd=Path.GetTempPath();string png=Path.Combine(cwd,"testflow.png"),mp4=Path.Combine(cwd,"testflow.mp4");
    var vis=new DrawingVisual();using(var ctx=vis.RenderOpen()){
@@ -18,7 +18,7 @@ class Smoke{
    var img=new RenderTargetBitmap(640,480,96,96,PixelFormats.Pbgra32);img.Render(vis);
    var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(img));using(var fs=File.Create(png))enc.Save(fs);
    Session q=new Session{ShortSide=480};Sequence seq=new Sequence();q.Tracks.Add(seq);
-   var c=Native.Probe(png);c.End=500;c.Text="Lukris";seq.Clips.Add(c);var b=c.Copy();b.Fx=1;seq.Clips.Add(b);
+   var c=Native.Probe(png); c.Upsert(new Pose{Time=0,X=0,Y=.8,Size=.06}); c.Upsert(new Pose{Time=500,X=1,Y=.8,Size=.06}); if(Math.Abs(c.At(250).X-.5)>.001)throw new Exception("keyframe");c.End=500;c.Text="Lukris";seq.Clips.Add(c);var b=c.Copy();b.Fx=1;seq.Clips.Add(b);
    Console.WriteLine("Rendering test composition");Native.Encode(q,mp4,i=>Console.WriteLine(i),CancellationToken.None);
    var video=Native.Probe(mp4);Console.WriteLine("Duration: "+video.Duration);if(Math.Abs(video.Duration-1000)>150)throw new Exception("duration");
    using(var reader=new Native.FrameReader(video)){
