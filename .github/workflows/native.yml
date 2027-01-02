@@ -1,0 +1,54 @@
+name: Lukris Flow Native
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: native2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android 35
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Test frame and sample clock
+        run: |
+          javac -d "$RUNNER_TEMP" native2/android/FrameClock.java native2/tests/ClockTest.java
+          java -cp "$RUNNER_TEMP" studio.lukris.camera.ClockTest
+      - name: Build and verify APK
+        env:
+          KEY_B64: ${{ github.ref == 'refs/heads/main' && secrets.LUKRIS_KEYSTORE_B64 || '' }}
+          PASS: ${{ github.ref == 'refs/heads/main' && secrets.LUKRIS_KEYSTORE_PASSWORD || '' }}
+        run: bash native2/android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-${{ github.run_number }}
+          path: native2/out/*.apk
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: native2
+      - name: Build Windows x64
+        shell: pwsh
+        run: ./native2/windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-${{ github.run_number }}
+          path: native2/out/*.exe
+          if-no-files-found: error
