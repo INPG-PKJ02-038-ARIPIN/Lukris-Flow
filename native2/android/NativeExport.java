@@ -68,22 +68,22 @@ final class NativeExport {
    if(!enc.begin(w,h,frames,bitrate,clock))throw new IOException("Encoder tidak mendukung setelan ini");
    Canvas canvas=new Canvas(out);Paint paint=new Paint(3);int f=0,base=0;
    for(Project.Clip c:p.clips){
-    check();MediaMetadataRetriever r=new MediaMetadataRetriever();Bitmap photo=null;
+    check();Frames r=null;Bitmap photo=null;
     try{
      Uri uri=Uri.parse(c.uri);
-     if(c.photo)photo=image(ctx,uri,longSide);else r.setDataSource(ctx,uri);
+     if(c.photo)photo=image(ctx,uri,longSide);else r=new Frames(ctx,uri,c.from*1000L);
      paint.setColorFilter(Project.filter(c.fx));
      for(;f<frames&&clock.us(f)<(base+c.len())*1000L;f++){
       check();long local=clock.us(f)-base*1000L;
-      Bitmap b=c.photo?photo:r.getScaledFrameAtTime(c.from*1000L+local,MediaMetadataRetriever.OPTION_CLOSEST,w,h);
+      Bitmap b=c.photo?photo:r.at(c.from*1000L+local);
       if(b==null)throw new IOException("Frame "+f+" tidak terbaca");
       canvas.drawColor(Color.BLACK);float scale=Math.min(w/(float)b.getWidth(),h/(float)b.getHeight()),x=(w-b.getWidth()*scale)/2,y=(h-b.getHeight()*scale)/2;
-      canvas.drawBitmap(b,null,new RectF(x,y,w-x,h-y),paint);if(!c.photo)b.recycle();
+      canvas.drawBitmap(b,null,new RectF(x,y,w-x,h-y),paint);
       c.overlay(canvas,w,h,(int)(local/1000));
       if(!enc.frame(f,out))throw new IOException("Gagal mengode frame "+f);
       if(f%5==0)progress.update((int)(f*95L/frames));
      }
-    }finally{r.release();if(photo!=null)photo.recycle();}
+    }finally{if(r!=null)r.close();if(photo!=null)photo.recycle();}
     base+=c.len();
    }
    if(!enc.end())throw new IOException("Gagal menyelesaikan MP4");

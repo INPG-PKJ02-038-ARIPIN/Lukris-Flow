@@ -16,7 +16,7 @@ public class Studio extends FlowScreen {
  final Handler ui=new Handler(Looper.getMainLooper());
  final ExecutorService worker=Executors.newSingleThreadExecutor();
  SharedPreferences db;String key;Project p;LinearLayout root;TextView title,time,play;TextureView texture;ImageView still;View overlay;Track track;FrameLayout stage;
- MediaPlayer player;int pos,loaded=-1,generation,photoAt;long photoStart;boolean playing,ready,snap=true,full,active;
+ MediaPlayer player;int pos,loaded=-1,generation,photoAt;long photoStart;volatile boolean ready;boolean playing,snap=true,full,active;
  ArrayDeque<String> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
  int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  LinearLayout line(boolean row){LinearLayout v=new LinearLayout(this);v.setOrientation(row?0:1);v.setGravity(Gravity.CENTER_VERTICAL);return v;}

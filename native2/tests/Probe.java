@@ -35,13 +35,13 @@ public class Probe extends Instrumentation {
    }
    MediaMetadataRetriever r=new MediaMetadataRetriever();r.setDataSource(ctx,video);
    int duration=Integer.parseInt(r.extractMetadata(9));if(Math.abs(duration-1000)>90)throw new Exception("duration "+duration);
-   Bitmap a=r.getFrameAtTime(150000,3),b=r.getFrameAtTime(760000,3);
-   int red=a.getPixel(a.getWidth()/2,100),gray=b.getPixel(b.getWidth()/2,100);
-   if(Color.red(red)-Color.blue(red)<80||Math.abs(Color.red(gray)-Color.blue(gray))>20)throw new Exception("orientation/color");
+   try(Frames frames=new Frames(ctx,video,0)){Bitmap a=frames.at(150000);
+   int red=a.getPixel(a.getWidth()/2,100);Bitmap b=frames.at(760000);int gray=b.getPixel(b.getWidth()/2,100);
+   if(Color.red(red)-Color.blue(red)<80||Math.abs(Color.red(gray)-Color.blue(gray))>20)throw new Exception("orientation/color "+red+" "+gray);}
    r.release();
    Project q=new Project();Project.Clip c=new Project.Clip();c.uri=video.toString();c.end=c.duration=duration;q.clips.add(c);
-   runOnMainSync(()->activity.open("video",q));Thread.sleep(1800);
-   runOnMainSync(()->{activity.seek(500);activity.split();});Thread.sleep(1200);
+   runOnMainSync(()->activity.open("video",q));for(int i=0;i<80&&!activity.ready;i++)Thread.sleep(150);
+   runOnMainSync(()->{activity.seek(500);activity.split();});for(int i=0;i<80&&!activity.ready;i++)Thread.sleep(150);
    if(q.clips.size()!=2||!activity.ready)throw new Exception("clip split or preview");
    try(FileOutputStream file=new FileOutputStream(new File(ctx.getCacheDir(),"editor.png"))){
     getUiAutomation().takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,file);

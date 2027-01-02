@@ -52,7 +52,7 @@ public final class Codec {
 
    clock=timing;opts.inBitmap=null;
    MediaFormat f=format(w,h,rate,clock.fps);
-   String name=encoderFor(f);check(name!=null);
+   String name=Frames.emulator()?"c2.android.avc.encoder":encoderFor(f);check(name!=null);
    codec=MediaCodec.createByCodecName(name);codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
    input=codec.createInputSurface();codec.start();setupGL();
   });

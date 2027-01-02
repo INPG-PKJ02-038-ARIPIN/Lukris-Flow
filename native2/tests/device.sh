@@ -19,7 +19,7 @@ emulator -accel-check
 export QT_QPA_PLATFORM=offscreen
 emulator -avd flowtest -no-window -no-boot-anim -no-audio -no-snapshot -no-metrics -gpu swiftshader -camera-back none -camera-front none -memory 2048 -cores 2 -feature -Vulkan >"$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
-trap 'tail -80 "$RUNNER_TEMP/emulator.log"; timeout 8 adb logcat -d -t 600 | grep -E "Lukris|AndroidRuntime|Exception|FATAL" || true; timeout 8 adb emu kill || true' EXIT
+trap 'tail -80 "$RUNNER_TEMP/emulator.log"; timeout 8 adb logcat -d | grep -E "Lukris|AndroidRuntime|studio.lukris|MediaCodec|CCodec|FATAL" || true; timeout 8 adb emu kill || true' EXIT
 cd native2
 cp tests/Probe.java android/
 sed -i 's/<application /<application android:debuggable="true" /' android/AndroidManifest.xml
@@ -29,6 +29,7 @@ kill -0 "$pid"
 timeout 100 adb wait-for-device
 for i in {1..70};do if [[ $(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
 timeout 40 adb install out/*.apk
+adb logcat -c
 timeout 90 adb shell am instrument -w studio.lukris.flowstudio/studio.lukris.camera.Probe | tee "$RUNNER_TEMP/probe.txt"
 grep -q FLOW_OK "$RUNNER_TEMP/probe.txt"
 adb exec-out run-as studio.lukris.flowstudio cat cache/editor.png > out/editor.png
