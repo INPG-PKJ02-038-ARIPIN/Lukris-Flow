@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+image='system-images;android-33;google_apis;x86_64'
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "emulator" "$image"
+echo no | avdmanager create avd -n flowtest -k "$image" -d pixel_5
+emulator -avd flowtest -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
+trap 'adb logcat -d -t 600 | grep -E "Lukris|AndroidRuntime|Exception|FATAL" || true; adb emu kill || true' EXIT
+cd native2
+cp tests/Probe.java android/
+sed -i '/<uses-sdk/a\ <instrumentation android:name="studio.lukris.camera.Probe" android:targetPackage="studio.lukris.flowstudio"/>' android/AndroidManifest.xml
+bash android/build.sh
+timeout 150 adb wait-for-device
+for i in {1..100};do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
+adb install out/*.apk
+adb shell am instrument -w studio.lukris.flowstudio/studio.lukris.camera.Probe | tee "$RUNNER_TEMP/probe.txt"
+grep -q FLOW_OK "$RUNNER_TEMP/probe.txt"
+adb shell am start -n studio.lukris.flowstudio/studio.lukris.camera.Studio
+sleep 2
+adb exec-out screencap -p > out/home.png

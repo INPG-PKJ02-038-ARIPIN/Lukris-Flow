@@ -16,4 +16,11 @@ try {
  & $csc /nologo /noconfig /nostdlib+ /target:winexe /platform:x64 /optimize+ /codepage:65001 @refs "/reference:$dll" "/resource:$dll,MediaFoundation.dll" "/out:$exe" Studio.cs Native.cs
  if ($LASTEXITCODE -ne 0){throw 'C# build failed'}
  if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe)) -match 'WebView2|CefSharp|mshtml'){throw 'Browser dependency'}
+ if ($env:FLOW_SMOKE -eq '1') {
+  $test=Join-Path $tmp.FullName 'Smoke.exe'
+  & $csc /nologo /noconfig /nostdlib+ /target:exe /main:Smoke /platform:x64 /codepage:65001 @refs "/reference:$dll" "/out:$test" Studio.cs Native.cs ../tests/Smoke.cs
+  if ($LASTEXITCODE -ne 0){throw 'Smoke compile failed'}
+  & $test
+  if ($LASTEXITCODE -ne 0){throw 'Smoke test failed'}
+ }
 } finally {Remove-Item -Recurse -Force $tmp.FullName}
