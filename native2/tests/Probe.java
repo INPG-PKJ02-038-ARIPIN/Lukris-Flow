@@ -39,14 +39,28 @@ public class Probe extends Instrumentation {
    int red=a.getPixel(a.getWidth()/2,100);Bitmap b=frames.at(760000);int gray=b.getPixel(b.getWidth()/2,100);
    if(Color.red(red)-Color.blue(red)<80||Math.abs(Color.red(gray)-Color.blue(gray))>20)throw new Exception("orientation/color "+red+" "+gray);}
    r.release();
-   Project q=new Project();Project.Clip c=new Project.Clip();c.uri=video.toString();c.end=c.duration=duration;q.clips.add(c);
+   Project q=new Project();q.portrait=false;Project.Clip c=new Project.Clip();c.uri=video.toString();c.end=c.duration=duration;q.clips.add(c);
    runOnMainSync(()->activity.open("video",q));for(int i=0;i<80&&!activity.ready;i++)Thread.sleep(150);
    runOnMainSync(()->{activity.seek(500);activity.split();});for(int i=0;i<80&&!activity.ready;i++)Thread.sleep(150);
    if(q.clips.size()!=2||!activity.ready)throw new Exception("clip split or preview");
+   runOnMainSync(()->activity.toggle());Thread.sleep(300);runOnMainSync(()->{activity.stop();activity.seek(700);});
+   boolean visible=false;
+   for(int j=0;j<24&&!visible;j++){
+    Thread.sleep(400);
+    boolean[] success={false};
+    runOnMainSync(()->{Bitmap shot=activity.texture.getBitmap(80,48);if(shot!=null)success[0]=Color.red(shot.getPixel(40,10))>20;});
+    visible=success[0];
+   }
+   if(!visible)throw new Exception("No decoded pixels in preview texture");
+   Thread.sleep(650);
    try(FileOutputStream file=new FileOutputStream(new File(ctx.getCacheDir(),"editor.png"))){
     getUiAutomation().takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,file);
    }
    engine.run(ctx,q,480,3000000,n->{});
+   runOnMainSync(activity::home);waitForIdleSync();Thread.sleep(1000);
+   try(FileOutputStream file=new FileOutputStream(new File(ctx.getCacheDir(),"home.png"))){
+    getUiAutomation().takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,file);
+   }
    result.putString("result","FLOW_OK");finish(Activity.RESULT_OK,result);
   }catch(Throwable e){result.putString("error",android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,result);}
  }

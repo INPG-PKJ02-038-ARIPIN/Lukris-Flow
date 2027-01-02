@@ -15,7 +15,7 @@ public class Studio extends FlowScreen {
  static final int BG=0xff080c10,PANEL=0xff0e131c,CARD=0xff161d2a,EDGE=0xff283141,LIME=0xffa6ff09,WHITE=0xfff1f4fa,DIM=0xffa3aec1;
  final Handler ui=new Handler(Looper.getMainLooper());
  final ExecutorService worker=Executors.newSingleThreadExecutor();
- SharedPreferences db;String key;Project p;LinearLayout root;TextView title,time,play;TextureView texture;ImageView still;View overlay;Track track;FrameLayout stage;
+ SharedPreferences db;String key;Project p;LinearLayout root;TextView title,time,play;boolean initialFit;TextureView texture;ImageView still;View overlay;Track track;FrameLayout stage;
  MediaPlayer player;int pos,loaded=-1,generation,photoAt;long photoStart;volatile boolean ready;boolean playing,snap=true,full,active;
  ArrayDeque<String> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
  int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
@@ -100,15 +100,16 @@ public class Studio extends FlowScreen {
    if(i==3)new AlertDialog.Builder(this).setMessage("Hapus proyek ini?").setPositiveButton("Hapus",(d,x)->{db.edit().remove(id).apply();home();}).setNegativeButton("Batal",null).show();
   });
  }
- void open(String id,Project project){key=id;p=project;pos=0;undo.clear();redo.clear();full=false;save();editor();}
+ void open(String id,Project project){key=id;p=project;pos=0;initialFit=true;undo.clear();redo.clear();full=false;save();editor();}
  String stamp(int t,int r){return String.format(Locale.US,"%02d:%02d:%02d:%02d",t/3600000,t/60000%60,t/1000%60,(t%1000)*r/1000);}
  void editor(){
   stop();release();root=line(false);root.setBackgroundColor(BG);setContentView(root);
   LinearLayout top=add(root,line(true),-1,52,0);top.setBackgroundColor(PANEL);
-  add(top,button("←",this::home),44,42,0);
+  add(top,button("←",this::home),44,42,0).setBackgroundColor(PANEL);
   title=add(top,button(p.title,()->ask("Nama proyek",p.title,s->{checkpoint();if(!s.isEmpty())p.title=s;title.setText(p.title);save();})),0,42,1);
+  title.setBackgroundColor(PANEL);
   add(top,button("☰  2D",()->menu("Proyek",new String[]{"Ekspor MP4","Simpan proyek JSON","Ubah rasio 9:16 ↔ 16:9","Audio klip"},i->{if(i==0)export();if(i==1)sendProject();if(i==2){checkpoint();p.portrait=!p.portrait;refresh();}if(i==3)mute();})),74,42,0);
-  add(top,lime("Ekspor",this::export),68,42,0);
+  gap(top,4,0);add(top,lime("↑",this::export),38,38,0).setContentDescription("Ekspor");gap(top,5,0);
   FrameLayout area=add(root,new FrameLayout(this),-1,0,1);stage=new FrameLayout(this);area.addView(stage,new FrameLayout.LayoutParams(1,1,17));stage.setBackgroundColor(Color.BLACK);
   area.addOnLayoutChangeListener((v,l,t,r,b,a,z,x,y)->fit());
   texture=new TextureView(this);still=new ImageView(this);stage.addView(texture);stage.addView(still);
@@ -137,7 +138,7 @@ public class Studio extends FlowScreen {
   String[] icons={"◇","↶","↷","✂","×","▶","◀","▶|","∩","⛶"};
   Runnable[] tasks={this::keyframe,()->history(true),()->history(false),this::split,this::delete,this::toggle,()->step(-1),()->step(1),()->{snap=!snap;msg(snap?"Magnet aktif":"Magnet nonaktif");},()->{full=!full;editor();}};
   for(int i=0;i<icons.length;i++){TextView b=add(bar,button(icons[i],tasks[i]),0,40,1);b.setBackgroundColor(PANEL);b.setTextSize(16);if(i==5){play=b;b.setTextColor(LIME);}if(i==8&&snap)on(b);}
-  time=add(root,label("",12,LIME),-1,24,0);
+  time=add(root,label("",12,LIME),-1,24,0);time.setBackgroundColor(PANEL);
   track=new Track();if(!full){
    root.addView(track,new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().heightPixels*.29)));
    HorizontalScrollView sc=add(root,new HorizontalScrollView(this),-1,58,0);LinearLayout tools=line(true);sc.addView(tools);
@@ -170,6 +171,7 @@ public class Studio extends FlowScreen {
    Surface s=new Surface(texture.getSurfaceTexture());m.setSurface(s);s.release();
    m.setOnErrorListener((v,a,b)->{if(token==generation){stop();release();msg("Format tidak didukung");}return true;});
    m.setOnVideoSizeChangedListener((v,w,h)->{if(token==generation)transform();});
+   m.setOnSeekCompleteListener(v->{if(token==generation){texture.setAlpha(1);transform();}});
    m.setOnPreparedListener(v->{if(token!=generation)return;ready=true;texture.setAlpha(1);transform();sync();});
    m.setOnCompletionListener(v->{if(token==generation&&playing)next();});m.prepareAsync();
   }catch(Exception e){stop();release();msg("Hubungkan kembali media melalui panel Media");}
@@ -179,7 +181,12 @@ public class Studio extends FlowScreen {
   if(c.photo){photoAt=t;photoStart=SystemClock.elapsedRealtime();}
   else{player.setVolume(c.mute?0:1,c.mute?0:1);player.seekTo(Math.min(c.end-1,c.from+t),MediaPlayer.SEEK_CLOSEST);if(playing)player.start();}
  }
- void drawUI(){time.setText(stamp(pos,p.fps));track.invalidate();overlay.invalidate();}
+ void drawUI(){
+  if(initialFit&&p.total()>0){
+   int width=getResources().getDisplayMetrics().widthPixels;
+   track.scale=Math.max(dp(18),Math.min(dp(540),(width-dp(94))*1000f/p.total()));initialFit=false;
+  }
+  time.setText(stamp(pos,p.fps));track.invalidate();overlay.invalidate();}
  void seek(int t){pos=Math.min(Math.max(0,t),p.total());if(p.at(pos)!=loaded)load();else sync();drawUI();}
  void refresh(){stop();save();title.setText(p.title);fit();release();seek(pos);}
  void next(){int n=loaded+1;if(n>=p.clips.size()){stop();seek(p.total());}else seek(p.start(n));}
@@ -258,16 +265,24 @@ public class Studio extends FlowScreen {
   void drawText(Canvas c,String s,float x,int y,int color){pen.setColor(color);pen.setTextSize(dp(10));c.drawText(s,x,dp(y),pen);}
   protected void onDraw(Canvas c){
    c.drawColor(0xff0a1018);float head=dp(79),origin=head-pos*scale/1000;int r=p.fps;
-   int step=1;while(step*scale/r<dp(42))step*=2;
-   for(int f=Math.max(0,(int)(-origin*r/scale/step)*step);origin+f*scale/r<getWidth();f+=step){
-    float x=origin+f*scale/r;drawText(c,step<r?f/r+"s "+f%r+"f":String.format(Locale.US,"%.1fs",f/(float)r),x,16,0xff8695aa);
-    pen.setColor(EDGE);c.drawLine(x,dp(20),x,dp(29),pen);
+   int step=1;
+   for(int candidate:new int[]{1,2,3,4,5,6,8,10,12,15,20,24,25,30,40,45,50,60,90,120}){
+    if(candidate>r)break;if(r%candidate==0)step=candidate;if(step*scale/r>=dp(42))break;
    }
-   float x=origin;int i=0;
+   if(step*scale/r<dp(42))step=(int)Math.ceil(dp(45)/scale)*r;
+   for(int f=Math.max(0,(int)(-origin*r/scale/step)*step);origin+f*scale/r<getWidth();f+=step){
+    float x=origin+f*scale/r;drawText(c,f%r==0?f/r+"s":"+"+f%r+"f",x,16,0xff8695aa);
+    pen.setColor(EDGE);c.drawLine(x,dp(20),x,dp(29),pen);
+    for(int d=1;d<5;d++){float tick=x+d*step*scale/(5*r);c.drawLine(tick,dp(24),tick,dp(29),pen);}
+   }
+   float x=origin;int i=0,selected=p.at(pos);
    for(Project.Clip q:p.clips){float end=x+q.len()*scale/1000;
     if(end>0&&x<getWidth()){
-     pen.setColor(i==p.at(pos)?0xff334720:0xff223042);c.drawRoundRect(x,dp(30),end-1,dp(86),dp(5),dp(5),pen);
+     pen.setColor(i==selected?0xff334720:0xff223042);c.drawRoundRect(x,dp(30),end-1,dp(86),dp(5),dp(5),pen);
      c.save();c.clipRect(x,dp(30),end-1,dp(86));drawText(c,(q.photo?"Foto ":"Video ")+(i+1),x+dp(8),51,WHITE);drawText(c,Project.names[q.fx]+(q.mute?" · bisu":""),x+dp(8),70,LIME);c.restore();
+     if(i==selected){
+      pen.setColor(LIME);pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(dp(1));c.drawRoundRect(x,dp(30),end-1,dp(86),dp(5),dp(5),pen);pen.setStyle(Paint.Style.FILL);
+     }
      if(!q.text.isEmpty()){pen.setColor(0xff614880);c.drawRect(x,dp(89),end-1,dp(120),pen);c.save();c.clipRect(x,dp(89),end,dp(121));drawText(c,q.text,Math.max(0,x)+dp(5),109,WHITE);
       for(int frame:q.keys.keySet())drawText(c,"◆",x+(frame-q.from)*scale/1000-dp(4),119,LIME);
       c.restore();}

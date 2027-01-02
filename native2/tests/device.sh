@@ -33,7 +33,4 @@ adb logcat -c
 timeout 90 adb shell am instrument -w studio.lukris.flowstudio/studio.lukris.camera.Probe | tee "$RUNNER_TEMP/probe.txt"
 grep -q FLOW_OK "$RUNNER_TEMP/probe.txt"
 adb exec-out run-as studio.lukris.flowstudio cat cache/editor.png > out/editor.png
-timeout 15 adb shell am force-stop studio.lukris.flowstudio
-adb shell am start -n studio.lukris.flowstudio/studio.lukris.camera.Studio
-sleep 2
-timeout 20 adb exec-out screencap -p > out/home.png
+adb exec-out run-as studio.lukris.flowstudio cat cache/home.png > out/home.png
