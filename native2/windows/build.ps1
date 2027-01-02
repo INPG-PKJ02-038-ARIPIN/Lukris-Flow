@@ -18,7 +18,7 @@ try {
  if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe)) -match 'WebView2|CefSharp|mshtml'){throw 'Browser dependency'}
  if ($env:FLOW_SMOKE -eq '1') {
   $test=Join-Path $tmp.FullName 'Smoke.exe'
-  & $csc /nologo /noconfig /nostdlib+ /target:exe /main:Smoke /platform:x64 /codepage:65001 @refs "/reference:$dll" "/out:$test" Studio.cs Native.cs ../tests/Smoke.cs
+  & $csc /nologo /noconfig /nostdlib+ /target:exe /main:Smoke /platform:x64 /codepage:65001 @refs "/reference:$dll" "/out:$test" Studio.cs Native.cs "$PSScriptRoot\..\tests\Smoke.cs"
   if ($LASTEXITCODE -ne 0){throw 'Smoke compile failed'}
   & $test
   if ($LASTEXITCODE -ne 0){throw 'Smoke test failed'}
